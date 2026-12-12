@@ -1105,7 +1105,7 @@ export const BackupManagement: React.FC = () => {
               <button
                 type="submit"
                 disabled={actionLoading}
-                className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors flex items-center gap-2"
+                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors flex items-center gap-2"
               >
                 <Check className="w-4 h-4 text-emerald-400" />
                 <span>{tx('حفظ وتطبيق سياسة الجدولة', 'Save Policy Settings')}</span>

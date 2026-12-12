@@ -18,8 +18,8 @@ export const getPrintLocale = (language: PrintLanguage = getPrintLanguage()): st
 
 const PRINT_PHRASES: Record<string, string> = {
   // generic
-  'مارشال لوجستيكس': 'Marshal Logistics',
-  'شركة مارشال لوجيستيكس': 'MARSHAL LOGISTIC LLC',
+  'درة السفير': 'DURRAT AL-SAFEER',
+  'شركة درة السفير للخدمات اللوجستية': 'DURRAT AL-SAFEER',
   'سعود فيصل القحطاني': 'Saud Faisal Al-Qahtani',
   'المدير العام التنفيذي': 'Executive General Manager',
   'المدير العام': 'General Manager',
@@ -207,8 +207,8 @@ const PRINT_PHRASES: Record<string, string> = {
   'المبلغ الصافي المورد للشركة': 'Net Amount Remitted to Company',
   'تم الإيداع بحساب الشركة والتوثيق بالنظام': 'Deposited to the company account and recorded in the system',
   'إقرار وملاحظات': 'Declaration & Notes',
-  'يقر المسؤول المالي والمستلم بأن هذا السند يمثل المبلغ الفعلي المستلم من الكابتن المذكور عن طلبات المنصة المحددة، وتم قيد المبلغ في الدفاتر المحاسبية لشركة مارشال لوجستيكس.':
-    'The financial officer and receiver acknowledge that this voucher represents the actual amount received from the named driver for the specified platform orders, and the amount has been recorded in the accounting books of Marshal Logistics.',
+  'يقر المسؤول المالي والمستلم بأن هذا السند يمثل المبلغ الفعلي المستلم من الكابتن المذكور عن طلبات المنصة المحددة، وتم قيد المبلغ في الدفاتر المحاسبية لشركة درة السفير للخدمات اللوجستية.':
+    'The financial officer and receiver acknowledge that this voucher represents the actual amount received from the named driver for the specified platform orders, and the amount has been recorded in the accounting books of DURRAT AL-SAFEER.',
   'توقيع الكابتن المسلّم': 'Delivering Driver Signature',
   'المسؤول المالي المعتمد': 'Approved Financial Officer',
   'معتمد ومصفى نهائياً (Approved)': 'Approved & Finally Cleared',

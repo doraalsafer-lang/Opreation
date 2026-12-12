@@ -162,6 +162,9 @@ export async function ensureFuelAccounting(db: D1Database): Promise<void> {
       updates.push(`lastFuelDate = CASE WHEN lastFuelDate IS NULL OR lastFuelDate < NEW.date THEN NEW.date ELSE lastFuelDate END`);
     }
     if (updates.length) {
+      await db.prepare(`CREATE TRIGGER IF NOT EXISTS fuel_vehicle_insert_v1 AFTER INSERT ON fuel_records
+        WHEN COALESCE(NEW.historicalRecorded, 0) = 0
+        BEGIN UPDATE vehicles SET ${updates.join(', ')} WHERE id = NEW.vehicleId; END`).run();
       await db.prepare(`CREATE TRIGGER IF NOT EXISTS fuel_vehicle_update_v1 AFTER UPDATE OF vehicleId, odometer, date ON fuel_records
         WHEN OLD.vehicleId IS NOT NEW.vehicleId OR OLD.odometer IS NOT NEW.odometer OR OLD.date IS NOT NEW.date
         BEGIN UPDATE vehicles SET ${updates.join(', ')} WHERE id = NEW.vehicleId; END`).run();

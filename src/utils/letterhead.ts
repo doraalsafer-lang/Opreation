@@ -1,17 +1,15 @@
 /**
- * Official Marshal Logistic letterhead (the approved paper).
- * Single source of truth for every printed document: header, footer and watermark are the artwork
- * extracted from the approved PDF (public/brand) and repeat on every printed page.
+ * Durrat Al-Safeer letterhead, repeated on every printed page.
  */
 import { loadCompanySettings } from '../services/settingsService';
-import { BRAND, BRAND_ASSETS, toAbsoluteUrl } from './brandAssets';
+import { BRAND, getLetterheadArtwork, toAbsoluteUrl } from './brandAssets';
 import { getPrintLanguage, translatePrintHtml } from './printI18n';
 
 export const LETTERHEAD_CONTACT = {
   addressLine1: 'Saiyda, Al Duraihemiyah Dist',
   addressLine2: 'Riyadh, Kingdom of Saudi Arabia',
   phone: '+966 50 883 5612',
-  website: 'Marshall.com.sa',
+  website: '',
 } as const;
 
 export const LETTERHEAD_CONTACT_LINE = `${LETTERHEAD_CONTACT.addressLine1}, ${LETTERHEAD_CONTACT.addressLine2}  •  ${LETTERHEAD_CONTACT.phone}  •  ${LETTERHEAD_CONTACT.website}`;
@@ -39,9 +37,9 @@ const LETTERHEAD_ART_DENSITY = 300 / 96;
 
 /** Watermark, header and footer layers of the official paper (absolute URLs so print windows can load them). */
 export function getLetterheadLayersHtml(orientation: LetterheadOrientation = 'portrait'): string {
-  const { watermark, [orientation]: paper } = BRAND_ASSETS.letterhead;
+  const paper = getLetterheadArtwork(orientation);
   return `
-  <img class="lh-layer lh-watermark" src="${toAbsoluteUrl(watermark)}" alt="" aria-hidden="true">
+  <img class="lh-layer lh-watermark" src="${toAbsoluteUrl(paper.watermark)}" alt="" aria-hidden="true">
   <img class="lh-layer lh-header" src="${toAbsoluteUrl(paper.header)}" alt="" aria-hidden="true">
   <img class="lh-layer lh-footer" src="${toAbsoluteUrl(paper.footer)}" alt="" aria-hidden="true">`;
 }
@@ -60,14 +58,14 @@ export function getLetterheadLayersCss(orientation: LetterheadOrientation = 'por
 .lh-layer { position:absolute; display:block; max-width:none; pointer-events:none; user-select:none; }
 .lh-header { top:0; left:0; width:100%; height:${headerMm}mm; z-index:2; }
 .lh-footer { bottom:0; left:0; width:100%; height:${footerMm}mm; z-index:2; }
-.lh-watermark { top:${wmTop}mm; left:${wmLeft}mm; width:${wm.widthMm}mm; height:${wm.heightMm}mm; z-index:0; }
+.lh-watermark { top:${wmTop}mm; left:${wmLeft}mm; width:${wm.widthMm}mm; height:${wm.heightMm}mm; z-index:0; opacity:0.05; }
 `;
 }
 
 export function getLetterheadCss(orientation: LetterheadOrientation = 'portrait'): string {
   const pageW = orientation === 'landscape' ? '297mm' : '210mm';
   const { headSpaceMm, footSpaceMm, watermark } = LETTERHEAD_LAYOUT;
-  const artwork = BRAND_ASSETS.letterhead[orientation];
+  const artwork = getLetterheadArtwork(orientation);
   const watermarkTop = orientation === 'landscape' ? (210 - watermark.heightMm) / 2 : watermark.portraitTopMm;
   const watermarkInBody = Math.max(0, watermarkTop - headSpaceMm);
   return `
@@ -82,7 +80,7 @@ body { font-family:'Cairo','Segoe UI',Tahoma,sans-serif; color:#020617; backgrou
 }
 
 .lh-toolbar { width:${pageW}; max-width:100%; margin:12px auto; display:flex; gap:8px; justify-content:flex-start; }
-.lh-btn { padding:8px 18px; background:${BRAND.navy}; color:${BRAND.gold}; font-family:inherit; font-weight:800; font-size:12px; cursor:pointer; border:1px solid ${BRAND.gold}; border-radius:8px; }
+.lh-btn { padding:8px 18px; background:${BRAND.gold}; color:#fff; font-family:inherit; font-weight:800; font-size:12px; cursor:pointer; border:1px solid ${BRAND.gold}; border-radius:8px; }
 .lh-btn.secondary { background:#e2e8f0; color:#334155; border-color:#cbd5e1; }
 ${getLetterheadLayersCss(orientation)}
 
@@ -97,7 +95,7 @@ ${getLetterheadLayersCss(orientation)}
 .lh-titlebar h1 { margin:0; font-size:20px; font-weight:900; color:var(--lh-navy); }
 .lh-titlebar p { margin:2px 0 0; font-size:13px; font-weight:700; color:#334155; }
 .lh-ref { text-align:left; direction:ltr; }
-.lh-ref-badge { display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fde68a; padding:2px 9px; border-radius:6px; font-family:monospace; font-weight:800; font-size:13px; }
+.lh-ref-badge { display:inline-block; background:#EBF5EE; color:#094A19; border:1px solid #BBF7D0; padding:2px 9px; border-radius:6px; font-family:monospace; font-weight:800; font-size:13px; }
 .lh-ref p { direction:rtl; }
 html[lang="en"] .lh-ref p { direction:ltr; }
 
@@ -221,8 +219,9 @@ export function buildLetterheadDocument(options: LetterheadDocumentOptions): str
 /** Document title strip shown under the letterhead (title, subtitle, reference and legal numbers). */
 export function getDocTitleBarHtml(options: { title: string; subtitle?: string; ref?: string; meta?: string; language?: 'ar' | 'en' }): string {
   const settings = loadCompanySettings();
-  const cr = settings.crNumber || '7054828277';
-  const vat = settings.taxNumber || '310298471200003';
+  const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const cr = escape(settings.crNumber || '—');
+  const vat = escape(settings.taxNumber || '—');
   return `<div class="lh-titlebar">
     <div>
       <h1>${options.title}</h1>

@@ -48,7 +48,6 @@ import {
 
 const SINGLE_PAGE_MAX_CHARS = 1000;
 
-const LETTERHEAD_LAYERS_HTML = getLetterheadLayersHtml();
 const LETTERHEAD_LAYERS_CSS = getLetterheadLayersCss();
 
 const LETTER_PRINT_CSS = `
@@ -121,7 +120,7 @@ function htmlToText(html: string): string {
 export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyProfileSettings | null): string {
   const english = letter.language === 'en';
   const { gregorian, hijri } = formatLetterDates((letter.date || letter.createdAt).slice(0, 10), english ? 'en' : 'ar');
-  const signerName = escapeHtml(letter.signerName || settings?.ceoName || (english ? settings?.companyNameEn : settings?.companyName) || (english ? 'Marshal Logistics' : 'مارشال لوجستيكس'));
+  const signerName = escapeHtml(letter.signerName || settings?.ceoName || (english ? settings?.companyNameEn : settings?.companyName) || (english ? 'DURRAT AL-SAFEER' : 'درة السفير'));
   const stampUrl = getCompanyStamp(settings || undefined);
   const stamp = letter.hasStamp && stampUrl ? `<img class="stamp" src="${escapeHtml(toAbsoluteUrl(stampUrl))}" alt="الختم الرسمي" />` : '<span></span>';
   const signer = letter.hasSignature
@@ -275,7 +274,7 @@ export const OfficialLetterStudio: React.FC = () => {
       ref_number: letterData.referenceNumber,
       issue_date_gregorian: gregorian,
       issue_date_hijri: hijri,
-      company_name: letterData.language === 'en' ? companySettings?.companyNameEn || 'MARSHAL LOGISTIC LLC' : companySettings?.companyNameAr || companySettings?.companyName || COMPANY_DEFAULTS.name,
+      company_name: letterData.language === 'en' ? companySettings?.companyNameEn || 'DURRAT AL-SAFEER' : companySettings?.companyNameAr || companySettings?.companyName || COMPANY_DEFAULTS.name,
       cr_number: companySettings?.crNumber || COMPANY_DEFAULTS.crNumber,
     };
   }, [letterData.createdAt, letterData.date, letterData.referenceNumber, letterData.language, companySettings]);
@@ -459,7 +458,7 @@ export const OfficialLetterStudio: React.FC = () => {
   const letterDate = (letterData.date || letterData.createdAt).slice(0, 10);
   const { gregorian: gregorianDate, hijri: hijriDate } = formatLetterDates(letterDate, english ? 'en' : 'ar');
   const companyInsertions = [
-    { label: 'اسم الشركة', value: english ? companySettings?.companyNameEn || 'MARSHAL LOGISTIC LLC' : companySettings?.companyNameAr || companySettings?.companyName || COMPANY_DEFAULTS.name },
+    { label: 'اسم الشركة', value: english ? companySettings?.companyNameEn || 'DURRAT AL-SAFEER' : companySettings?.companyNameAr || companySettings?.companyName || COMPANY_DEFAULTS.name },
     { label: 'السجل التجاري', value: companySettings?.crNumber || COMPANY_DEFAULTS.crNumber },
     { label: 'التاريخ الحالي', value: formatLetterDates(new Date().toISOString(), english ? 'en' : 'ar').gregorian },
     { label: 'عنوان المنشأة', value: [companySettings?.headquarters, companySettings?.city].filter(Boolean).join('، ') },
@@ -624,7 +623,7 @@ export const OfficialLetterStudio: React.FC = () => {
 
         <div className="min-w-0 overflow-x-auto rounded-lg bg-slate-100 p-3 sm:p-5">
           <article className="lh-sheet text-slate-900" lang={english ? 'en' : 'ar'} dir={english ? 'ltr' : 'rtl'}>
-            <div dangerouslySetInnerHTML={{ __html: LETTERHEAD_LAYERS_HTML }} />
+            <div dangerouslySetInnerHTML={{ __html: getLetterheadLayersHtml() }} />
             <div className="relative z-10 flex min-h-[297mm] flex-col justify-between" style={{ padding: `${LETTERHEAD_LAYOUT.headSpaceMm}mm 14mm ${LETTERHEAD_LAYOUT.footSpaceMm}mm` }}>
               <div>
                 <div className="flex items-start justify-between text-[11px] leading-5 text-slate-700">
@@ -658,7 +657,7 @@ export const OfficialLetterStudio: React.FC = () => {
                   </div>
                   {letterData.hasSignature && <div className="relative z-10 min-w-48 text-center">
                     <p className="mb-5 text-sm font-bold">{letterData.signerTitle || (english ? 'General Manager' : 'المدير العام')}</p>
-                    <p className="border-t border-slate-400 pt-2 text-sm font-black">{letterData.signerName || companySettings?.ceoName || (english ? companySettings?.companyNameEn : companySettings?.companyName) || (english ? 'Marshal Logistics' : 'مارشال لوجستيكس')}</p>
+                    <p className="border-t border-slate-400 pt-2 text-sm font-black">{letterData.signerName || companySettings?.ceoName || (english ? companySettings?.companyNameEn : companySettings?.companyName) || (english ? 'DURRAT AL-SAFEER' : 'درة السفير')}</p>
                   </div>}
                 </div>
               </footer>

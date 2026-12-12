@@ -1,5 +1,5 @@
 /**
- * Brand-integrated Document Print Utilities for Marshal Logistics
+ * Brand-integrated Document Print Utilities for DURRAT AL-SAFEER
  * Provides printed documents (Vouchers, Contracts, Payslips) on the approved letterhead paper:
  * - Brand palette sampled from the paper (see brandAssets)
  * - Company legal numbers, official signature lines and the stamp set in system settings
@@ -13,7 +13,7 @@ import {
   SupervisorAccountPackage,
 } from '../types';
 import { BRAND } from './brandAssets';
-import { escapeHtml, getExportCompanyInfo, getMarshalOfficialSealMarkup } from './exportUtils';
+import { escapeHtml, getExportCompanyInfo, getDurratOfficialSealMarkup } from './exportUtils';
 import { buildLetterheadDocument, getDocTitleBarHtml } from './letterhead';
 import { getPrintLocale, preservePrintData } from './printI18n';
 
@@ -45,7 +45,7 @@ export async function waitForPrintableAssets(doc: Document, timeoutMs = 8000): P
   await new Promise((resolve) => setTimeout(resolve, 150));
 }
 
-export function openPrintWindow(html: string, iframeId = 'marshal-print-iframe'): void {
+export function openPrintWindow(html: string, iframeId = 'durrat-print-iframe'): void {
   try {
     const printWindow = window.open('', '_blank', 'width=1200,height=850');
     if (printWindow) {
@@ -77,7 +77,7 @@ export function openPrintWindow(html: string, iframeId = 'marshal-print-iframe')
 /**
  * Universal print helper via hidden iframe
  */
-export function printHtmlViaIframe(html: string, iframeId = 'marshal-print-iframe'): void {
+export function printHtmlViaIframe(html: string, iframeId = 'durrat-print-iframe'): void {
   try {
     const existing = document.getElementById(iframeId) as HTMLIFrameElement | null;
     if (existing) existing.remove();
@@ -148,7 +148,7 @@ function downloadPrintHtml(html: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `marshal-document-${Date.now()}.html`;
+  a.download = `durrat-al-safeer-document-${Date.now()}.html`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -156,7 +156,7 @@ function downloadPrintHtml(html: string): void {
 }
 
 /**
- * Print Cash Settlement Voucher with strict Marshal brand visual identity
+ * Print Cash Settlement Voucher with strict Durrat Al-Safeer visual identity
  */
 export function printCashSettlementVoucher(settlement: CashSettlementRecord): void {
   const company = getExportCompanyInfo();
@@ -249,7 +249,7 @@ export function printCashSettlementVoucher(settlement: CashSettlementRecord): vo
         <span style="font-size: 12px; color: #cbd5e1; display: block;">المبلغ الصافي المورد للشركة</span>
         <strong style="font-size: 14px;">تم الإيداع بحساب الشركة والتوثيق بالنظام</strong>
       </div>
-      <div style="font-size: 20px; font-weight: 900; font-family: monospace; color: #fbbf24;">
+      <div style="font-size: 20px; font-weight: 900; font-family: monospace; color: #BBF7D0;">
         ${Number(settlement.collectedAmount || 0).toLocaleString()} ر.س
       </div>
     </div>
@@ -257,7 +257,7 @@ export function printCashSettlementVoucher(settlement: CashSettlementRecord): vo
     <!-- Verification Notes -->
     <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; font-size: 13px; color: #334155;">
       <strong>إقرار وملاحظات:</strong>
-      يقر المسؤول المالي والمستلم بأن هذا السند يمثل المبلغ الفعلي المستلم من الكابتن المذكور عن طلبات المنصة المحددة، وتم قيد المبلغ في الدفاتر المحاسبية لشركة مارشال لوجستيكس.
+      يقر المسؤول المالي والمستلم بأن هذا السند يمثل المبلغ الفعلي المستلم من الكابتن المذكور عن طلبات المنصة المحددة، وتم قيد المبلغ في الدفاتر المحاسبية لشركة درة السفير للخدمات اللوجستية.
     </div>
 
     <!-- Signatures & Official Stamp -->
@@ -268,7 +268,7 @@ export function printCashSettlementVoucher(settlement: CashSettlementRecord): vo
         <p style="font-size: 12px; color: #334155;">${printData(settlement.driverName)}</p>
       </div>
       <div>
-        ${getMarshalOfficialSealMarkup({
+        ${getDurratOfficialSealMarkup({
           size: 92,
           labelAr: company.stampTextAr,
           labelEn: company.stampTextEn,
@@ -293,7 +293,7 @@ export function printCashSettlementVoucher(settlement: CashSettlementRecord): vo
   printHtmlViaIframe(html, 'settlement-voucher-iframe');
 }
 
-/** Prints a driver advance voucher using the official Marshal letterhead and financial seal. */
+/** Prints a driver advance voucher using the official Durrat Al-Safeer letterhead and financial seal. */
 export function printDriverAdvanceVoucher(advance: DriverAdvanceRecord, repaymentVerified = false): void {
   const company = getExportCompanyInfo();
   const statusLabel: Record<string, string> = {
@@ -347,7 +347,7 @@ export function printDriverAdvanceVoucher(advance: DriverAdvanceRecord, repaymen
     <div class="signatures">
       <div><p style="font-weight:700;">توقيع الكابتن المستفيد</p><div class="sign-line"></div><p>${printData(advance.driverName)}</p></div>
       <div>
-        ${getMarshalOfficialSealMarkup({
+        ${getDurratOfficialSealMarkup({
           size: 92,
           labelAr: company.stampTextAr,
           labelEn: company.stampTextEn,
@@ -368,7 +368,7 @@ export function printDriverAdvanceVoucher(advance: DriverAdvanceRecord, repaymen
 }
 
 /**
- * Print Freelancer Rental Agreement & Voucher with Marshal brand visual identity
+ * Print Freelancer Rental Agreement & Voucher with Durrat Al-Safeer visual identity
  */
 export function printFreelancerRentalVoucher(
   rental?: FreelancerRental | null,
@@ -431,7 +431,7 @@ export function printFreelancerRentalVoucher(
         <p style="font-size: 12px; color: #334155;">${partyNameHtml}</p>
       </div>
       <div>
-        ${getMarshalOfficialSealMarkup({
+        ${getDurratOfficialSealMarkup({
           size: 92,
           labelAr: company.stampTextAr,
           labelEn: company.stampTextEn,

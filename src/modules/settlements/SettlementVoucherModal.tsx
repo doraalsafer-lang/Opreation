@@ -14,6 +14,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { FinancialOperatorBadge } from '../../components/common/FinancialOperatorBadge';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { printCashSettlementVoucher } from '../../utils/printDocumentHelpers';
+import { loadCompanySettings } from '../../services/settingsService';
 
 interface SettlementVoucherModalProps {
   settlement: CashSettlementRecord | null;
@@ -28,6 +29,7 @@ export const SettlementVoucherModal: React.FC<SettlementVoucherModalProps> = ({
 }) => {
   const { t, tx, language } = useLanguage();
   if (!settlement) return null;
+  const company = loadCompanySettings();
 
   const isMatched = settlement.difference === 0;
   const isDeficit = settlement.difference < 0;
@@ -68,8 +70,8 @@ export const SettlementVoucherModal: React.FC<SettlementVoucherModalProps> = ({
               <div className="flex items-center gap-3">
                 <BrandLogo size="md" variant="icon" isDark={false} />
                 <div>
-                  <h3 className="text-base font-black tracking-tight text-slate-900">{tx('شركة مارشال لوجيستيكس', 'MARSHAL LOGISTIC LLC')}</h3>
-                  <p className="text-[10px] text-slate-500 font-mono">{tx('س.ت: 7054828277 • الرقم الضريبي: 310298471200003', 'CR: 7054828277 • VAT: 310298471200003')}</p>
+                  <h3 className="text-base font-black tracking-tight text-slate-900">{language === 'ar' ? company.companyNameAr : company.companyNameEn}</h3>
+                  <p className="text-[10px] text-slate-500 font-mono">{tx('س.ت:', 'CR:')} {company.crNumber || '—'} • {tx('الرقم الضريبي:', 'VAT:')} {company.taxNumber || '—'}</p>
                 </div>
               </div>
             </div>
@@ -258,7 +260,7 @@ export const SettlementVoucherModal: React.FC<SettlementVoucherModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span>{tx('طباعة سند التصفية', 'Print Voucher')}</span>

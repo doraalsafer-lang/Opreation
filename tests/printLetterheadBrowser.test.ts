@@ -9,6 +9,8 @@ import test from 'node:test';
 import { inflateSync } from 'node:zlib';
 import { buildOfficialPDFHtml } from '../src/utils/exportUtils';
 import { getLetterheadCss } from '../src/utils/letterhead';
+import { getLetterheadArtwork } from '../src/utils/brandAssets';
+import { DEFAULT_COMPANY_SETTINGS } from '../src/services/settingsService';
 import { buildViolationPrintHtml } from '../src/utils/printViolation';
 import { buildRecurringShiftPrintHtml, getRecurringShiftRows } from '../src/modules/vehicles/recurringShiftSchedule';
 import { buildDriverPerformancePrintHtml } from '../src/utils/printDriverPerformance';
@@ -191,6 +193,21 @@ test('page-margin letterhead artwork is foreground content', () => {
       assert.doesNotMatch(rule[1], /background\s*:/);
     }
   }
+});
+
+test('letterhead artwork reflects company settings and escapes XML', () => {
+  const settings = { ...DEFAULT_COMPANY_SETTINGS, companyNameAr: 'شركة <اختبار>', companyNameEn: 'TEST & CO', crNumber: '12345', taxNumber: '67890' };
+  for (const orientation of ['portrait', 'landscape'] as const) {
+    const artwork = getLetterheadArtwork(orientation, settings);
+    const header = decodeURIComponent(artwork.header);
+    assert.match(header, /شركة &lt;اختبار&gt;/);
+    assert.match(header, /TEST &amp; CO/);
+    assert.match(header, /CR: 12345.*VAT: 67890/);
+    assert.match(header, /#0F6B26/);
+    assert.match(decodeURIComponent(artwork.watermark), /#111827/);
+    assert.match(getLetterheadCss(orientation), /opacity:0\.05/);
+  }
+  assert.match(decodeURIComponent(getLetterheadArtwork('portrait', DEFAULT_COMPANY_SETTINGS).header), /CR: —.*VAT: —/);
 });
 
 test('print PDFs retain the letterhead with background graphics disabled', { skip, timeout: 90000 }, async () => {

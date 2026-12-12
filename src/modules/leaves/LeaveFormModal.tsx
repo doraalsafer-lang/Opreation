@@ -315,7 +315,7 @@ export const LeaveFormModal: React.FC<LeaveFormModalProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50"
+            className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             <span>{submitting ? 'جاري الحفظ...' : editingLeave ? 'تحديث الإجازة' : 'تسجيل الإجازة'}</span>

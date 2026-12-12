@@ -81,7 +81,7 @@ export const SettingsManagement: React.FC = () => {
         'UPDATE_COMPANY_SETTINGS',
         'settings',
         'company_profile',
-        'تم تحديث إعدادات وهوية شركة مارشال لوجستيكس بنجاح'
+        'تم تحديث إعدادات وهوية شركة درة السفير للخدمات اللوجستية بنجاح'
       );
     }
     setSavedSuccess(true);
@@ -178,8 +178,8 @@ export const SettingsManagement: React.FC = () => {
           </h2>
           <p className="text-xs text-slate-500 mt-1">
             {tx(
-              'إعدادات الهوية البصرية لشعار مارشال لوجستيكس، السجل التجاري، والربط السحابي',
-              'Visual Identity & Marshal Logistics Logo, Commercial Registration & Cloud Configuration'
+              'إعدادات الهوية البصرية لشعار درة السفير، السجل التجاري، والربط السحابي',
+              'Visual Identity & DURRAT AL-SAFEER Logo, Commercial Registration & Cloud Configuration'
             )}
           </p>
         </div>
@@ -216,7 +216,7 @@ export const SettingsManagement: React.FC = () => {
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2 pb-3 border-b border-slate-100">
             <Building className="w-4 h-4 text-amber-500" />
-            <span>{tx('بيانات وهوية الشركة المشغلة (مارشال لوجستيكس)', 'Operating Company Profile (MARSHAL LOGISTIC)')}</span>
+            <span>{tx('بيانات وهوية الشركة المشغلة (درة السفير)', 'Operating Company Profile (DURRAT AL-SAFEER)')}</span>
           </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

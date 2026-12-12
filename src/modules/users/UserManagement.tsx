@@ -129,7 +129,7 @@ export const UserManagement: React.FC = () => {
           id: newId,
           iqamaNumber: formData.iqamaNumber.trim(),
           fullName: formData.fullName.trim(),
-          email: formData.email || `${formData.iqamaNumber}@marshal-logistic.sa`,
+          email: formData.email || `${formData.iqamaNumber}@durrat-al-safeer.sa`,
           phone: formData.phone,
           role: formData.role,
           jobTitle: formData.jobTitle || formData.role,
@@ -439,7 +439,7 @@ export const UserManagement: React.FC = () => {
               </label>
               <input
                 type="email"
-                placeholder="user@marshal-logistic.sa"
+                placeholder="user@durrat-al-safeer.sa"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none"

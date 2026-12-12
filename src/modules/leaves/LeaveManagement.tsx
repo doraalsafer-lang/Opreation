@@ -534,7 +534,7 @@ export const LeaveManagement: React.FC = () => {
               setEditingLeave(null);
               setIsFormModalOpen(true);
             }}
-            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
+            className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-md transition-all cursor-pointer"
           >
             <PlusCircle className="w-4 h-4 text-emerald-400" />
             <span>تسجيل إجازة مندوب</span>

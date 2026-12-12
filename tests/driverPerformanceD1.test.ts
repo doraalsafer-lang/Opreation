@@ -1,15 +1,51 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { signSessionToken } from '../functions/_shared/auth';
+import { ensurePayrollGuardSchema } from '../functions/_shared/payrollAdvances';
 import type { DriverPerformanceInput } from '../src/types/driverPerformance';
 
-const miniflareModule = process.env.FLEETOPS_MINIFLARE_MODULE;
-const skip = miniflareModule ? false : 'Set FLEETOPS_MINIFLARE_MODULE to an installed Miniflare entry point';
+const miniflareModule = process.env.FLEETOPS_MINIFLARE_MODULE || fileURLToPath(import.meta.resolve('miniflare'));
 
-test('Cloudflare D1 preserves atomic imports, concurrent overlap guards and revision audits', { skip, timeout: 120000 }, async () => {
+test('D1 rolls back duplicate payroll items while allowing advance installments across months', { timeout: 120000 }, async () => {
+  const { Miniflare, convertV4MiniflareOptions } = await import(pathToFileURL(miniflareModule).href);
+  const options = {
+    modules: true, script: 'export default { fetch() { return new Response("ok"); } }',
+    d1Databases: ['DB'], compatibilityDate: '2025-01-01',
+  };
+  const miniflare = new Miniflare(convertV4MiniflareOptions ? convertV4MiniflareOptions(options) : options);
+  try {
+    const db: D1Database = await miniflare.getD1Database('DB');
+    await db.prepare('CREATE TABLE driver_payrolls (id TEXT PRIMARY KEY, driverId TEXT, month TEXT, status TEXT)').run();
+    await ensurePayrollGuardSchema(db);
+    await db.batch([
+      db.prepare("INSERT INTO driver_payrolls VALUES ('payroll-1', 'driver', '2026-01', 'paid')"),
+      db.prepare("INSERT INTO driver_payrolls VALUES ('payroll-2', 'driver', '2026-02', 'paid')"),
+    ]);
+    const insert = (id: string, payroll: string, month: string) => db.prepare(
+      'INSERT INTO payroll_deduction_items (id, payrollId, driverId, month, kind, sourceId, amount) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).bind(id, payroll, 'driver', month, 'advance', 'advance-1', 50);
+    await assert.rejects(insert('orphan', 'missing', '2026-01').run(), /FOREIGN KEY/i);
+    await assert.rejects(db.prepare(`INSERT INTO payroll_deduction_payments
+      (id, itemId, amount, confirmedById, confirmedByName, confirmedAt)
+      VALUES ('orphan-payment', 'missing', 1, 'user', 'User', '2026-01-01')`).run(), /FOREIGN KEY/i);
+    await assert.rejects(db.batch([insert('one', 'payroll-1', '2026-01'), insert('duplicate', 'payroll-1', '2026-01')]));
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM payroll_deduction_items').first<{ count: number }>())?.count, 0);
+    await db.batch([insert('one', 'payroll-1', '2026-01'), insert('two', 'payroll-2', '2026-02')]);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM payroll_deduction_items').first<{ count: number }>())?.count, 2);
+    await db.prepare(`INSERT INTO payroll_deduction_payments
+      (id, itemId, amount, confirmedById, confirmedByName, confirmedAt)
+      VALUES ('payment', 'one', 1, 'user', 'User', '2026-01-01')`).run();
+    await assert.rejects(db.prepare("DELETE FROM driver_payrolls WHERE id = 'payroll-1'").run(), /FOREIGN KEY/i);
+    await assert.rejects(db.prepare("DELETE FROM payroll_deduction_items WHERE id = 'one'").run(), /FOREIGN KEY/i);
+  } finally {
+    await miniflare.dispose();
+  }
+});
+
+test('Cloudflare D1 preserves atomic imports, concurrent overlap guards and revision audits', { timeout: 120000 }, async () => {
   assert.ok(miniflareModule);
   const { Miniflare, convertV4MiniflareOptions } = await import(pathToFileURL(miniflareModule).href);
   const route = path.join(process.cwd(), 'functions', 'api', '[[route]].ts');

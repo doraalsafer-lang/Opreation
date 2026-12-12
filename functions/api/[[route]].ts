@@ -1134,7 +1134,8 @@ export async function onRequestPost(context: any): Promise<Response> {
     if (subPath === 'auth/verify-password') {
       const body = await readJsonBody(context.request);
       const password = String(body.password || '');
-      const user = await context.env.DB.prepare('SELECT password FROM users WHERE id = ?')
+      const db: D1Database = context.env.DB;
+      const user = await db.prepare('SELECT password FROM users WHERE id = ?')
         .bind(authUser.id)
         .first<{ password?: string }>();
       if (!user) return jsonResponse({ error: 'المستخدم غير موجود' }, 404);

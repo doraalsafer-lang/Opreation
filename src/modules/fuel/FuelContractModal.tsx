@@ -29,7 +29,7 @@ export const FuelContractModal: React.FC<FuelContractModalProps> = ({
     currentSettings.fuelContractNumber || 'FLT-FUEL-2026/01'
   );
   const [accountNumber, setAccountNumber] = useState(
-    currentSettings.fuelContractAccount || 'MARSHAL-WAEE-9021'
+    currentSettings.fuelContractAccount || 'DURRAT-WAEE-9021'
   );
   const [dailyQuota, setDailyQuota] = useState<number>(
     currentSettings.fuelContractDailyQuota || 50
@@ -156,7 +156,7 @@ export const FuelContractModal: React.FC<FuelContractModalProps> = ({
               required
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
-              placeholder="مثال: MARSHAL-WAEE-9021"
+              placeholder="مثال: DURRAT-WAEE-9021"
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold focus:bg-white outline-hidden"
             />
           </div>

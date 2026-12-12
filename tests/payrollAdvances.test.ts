@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { ensurePayrollAdvanceSchema, ensurePayrollGuardSchema } from '../functions/_shared/payrollAdvances';
 import { eligibleAdvanceInstallment, hasUntrackedAdvancePayroll } from '../src/utils/advancePayroll';
-import { fetchCollectionStrict } from '../src/services/dataService';
+import { apiFetch, fetchCollection, fetchCollectionStrict, invalidateCache } from '../src/services/dataService';
 import { inspectPayrollSchema } from '../src/services/payrollSchemaService';
 import type { DriverAdvanceRecord, DriverPayrollRecord, PayrollDeductionItem } from '../src/types';
 
@@ -74,6 +74,20 @@ test('source guards do not depend on unrelated missing advance ledgers', async (
   sqlite.close();
 });
 
+test('new payroll foreign keys reject non-unique legacy parent IDs before creating tables', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('CREATE TABLE driver_payrolls (id TEXT, driverId TEXT, month TEXT, status TEXT)');
+  await assert.rejects(ensurePayrollGuardSchema(sqliteAdapter(sqlite)), /driver_payrolls.*فريداً/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='payroll_deduction_items'").get()?.n, 0);
+  sqlite.exec(`
+    CREATE UNIQUE INDEX payroll_id_unique ON driver_payrolls(id);
+    CREATE TABLE payroll_deduction_items (id TEXT, payrollId TEXT, driverId TEXT, month TEXT, kind TEXT, sourceId TEXT, amount REAL, paidAmount REAL);
+  `);
+  await assert.rejects(ensurePayrollGuardSchema(sqliteAdapter(sqlite)), /payroll_deduction_items.*فريداً/);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='payroll_deduction_payments'").get()?.n, 0);
+  sqlite.close();
+});
+
 test('advance eligibility includes older active loans and caps the final installment', () => {
   const advance = {
     driverId: 'd1', approvalStatus: 'approved', status: 'active', requestDate: '2026-01-01',
@@ -105,6 +119,60 @@ test('critical deduction reads reject errors and invalid responses instead of re
     await assert.rejects(fetchCollectionStrict('driver_advances'), /غير صالحة/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('a synchronous collection fetch failure does not poison later retries', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalError = console.error;
+  invalidateCache('driver_advances');
+  try {
+    console.error = () => {};
+    globalThis.fetch = () => { throw new Error('network unavailable'); };
+    assert.deepEqual(await fetchCollection('driver_advances'), []);
+    globalThis.fetch = async () => new Response(JSON.stringify([{ id: 'advance-1' }]), {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    assert.deepEqual(await fetchCollection('driver_advances'), [{ id: 'advance-1' }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalError;
+    invalidateCache('driver_advances');
+  }
+});
+
+test('financial and shift mutations invalidate related cached collections, including aliases', async () => {
+  const originalFetch = globalThis.fetch;
+  const counts = new Map<string, number>();
+  const cases: Array<[string, string[]]> = [
+    ['driver_advances', ['driver_payrolls', 'payroll_deduction_items', 'payroll_advance_allocations']],
+    ['violations', ['driver_payrolls', 'payroll_deduction_items']],
+    ['fuel', ['driver_payrolls', 'payroll_deduction_items', 'vehicles']],
+    ['settlements', ['driver_payrolls', 'payroll_deduction_items']],
+    ['shifts', ['vehicles', 'drivers', 'attendance']],
+    ['rented_accounts', ['freelancer_rentals', 'freelancer_payments', 'freelancer_entitlements']],
+  ];
+  try {
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === 'POST') return new Response('{}', { status: 201 });
+      const path = String(input).split('/').pop()!;
+      const count = (counts.get(path) || 0) + 1;
+      counts.set(path, count);
+      return new Response(JSON.stringify([{ id: `${path}-${count}` }]));
+    };
+    for (const [source, targets] of cases) {
+      invalidateCache();
+      for (const target of targets) await fetchCollection(target);
+      await apiFetch(`/api/${source}`, { method: 'POST' });
+      for (const target of targets) {
+        const before = counts.get(target)!;
+        await fetchCollection(target);
+        assert.equal(counts.get(target), before + 1, `${source} must invalidate ${target}`);
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    invalidateCache();
   }
 });
 

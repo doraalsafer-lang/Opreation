@@ -1,25 +1,33 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldCheck, CheckCircle2, QrCode, FileText, Building2, Calendar, Phone, ExternalLink } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { BrandLogo } from './BrandLogo';
+import { loadCompanySettings } from '../../services/settingsService';
 
 export const CommercialRegistrationCard: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const { tx } = useLanguage();
+  const [settings, setSettings] = useState(loadCompanySettings);
+  useEffect(() => {
+    const update = () => setSettings(loadCompanySettings());
+    window.addEventListener('company-settings-updated', update);
+    return () => window.removeEventListener('company-settings-updated', update);
+  }, []);
+  const cr = settings.crNumber || '—';
 
   if (compact) {
     return (
-      <div className="p-4 bg-gradient-to-r from-slate-900 via-slate-850 to-indigo-950 text-white rounded-2xl border border-amber-500/30 shadow-md flex items-center justify-between gap-4">
+      <div className="p-4 bg-gradient-to-r from-slate-900 via-slate-850 to-indigo-950 text-white rounded-2xl border border-emerald-500/30 shadow-md flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <BrandLogo size="md" variant="icon" isDark={true} />
           <div>
             <div className="flex items-center gap-2">
-              <h4 className="font-black text-sm text-white">شركة مارشال لوجيستيكس</h4>
+              <h4 className="font-black text-sm text-white">{settings.companyNameAr || 'شركة درة السفير للخدمات اللوجستية'}</h4>
               <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[10px] font-bold rounded-full">
                 {tx('سجل تجاري نشط', 'Active CR')}
               </span>
             </div>
-            <p className="text-xs text-amber-300 font-mono mt-0.5">
-              {tx('الرقم الوطني الموحد:', 'Unified National No:')} <strong>7054828277</strong> • MARSHAL LOGISTIC
+            <p className="text-xs text-emerald-300 font-mono mt-0.5">
+              {tx('السجل التجاري:', 'Commercial registration:')} <strong>{cr}</strong> • {settings.companyNameEn || 'DURRAT AL-SAFEER'}
             </p>
           </div>
         </div>
@@ -34,18 +42,18 @@ export const CommercialRegistrationCard: React.FC<{ compact?: boolean }> = ({ co
   return (
     <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden text-slate-900">
       {/* Top Ministry & Company Header */}
-      <div className="p-6 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-amber-500/30">
+      <div className="p-6 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-emerald-500/30">
         <div className="flex items-center gap-3.5">
           <BrandLogo size="lg" variant="icon" isDark={true} />
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-black tracking-wide text-white">شركة مارشال لوجيستيكس</h3>
+              <h3 className="text-base font-black tracking-wide text-white">{settings.companyNameAr || 'شركة درة السفير للخدمات اللوجستية'}</h3>
               <span className="px-2.5 py-0.5 bg-emerald-500 text-slate-950 text-[10px] font-black rounded-full">
                 {tx('سجل معتمد ونشط', 'Active Verified CR')}
               </span>
             </div>
-            <p className="text-xs text-amber-300/90 font-sans tracking-wider font-semibold mt-0.5">
-              MARSHAL LOGISTIC LLC • {tx('شركة ذات مسؤولية محدودة (شخص واحد)', 'Single-Person LLC')}
+            <p className="text-xs text-emerald-300/90 font-sans tracking-wider font-semibold mt-0.5">
+              {settings.companyNameEn || 'DURRAT AL-SAFEER'} • {tx('شركة ذات مسؤولية محدودة (شخص واحد)', 'Single-Person LLC')}
             </p>
           </div>
         </div>
@@ -54,7 +62,7 @@ export const CommercialRegistrationCard: React.FC<{ compact?: boolean }> = ({ co
           <div className="text-[10px] text-slate-400 uppercase tracking-wider font-bold">
             {tx('وزارة التجارة - المملكة العربية السعودية', 'Ministry of Commerce - KSA')}
           </div>
-          <div className="text-xs text-amber-400 font-mono font-bold mt-0.5">
+          <div className="text-xs text-emerald-400 font-mono font-bold mt-0.5">
             mc.gov.sa • 1900
           </div>
         </div>
@@ -69,7 +77,7 @@ export const CommercialRegistrationCard: React.FC<{ compact?: boolean }> = ({ co
               {tx('الرقم الوطني الموحد للسجل التجاري', 'Unified National CR Number')}
             </span>
             <span className="text-base font-black text-slate-900 font-mono tracking-wider">
-              7054828277
+              {cr}
             </span>
           </div>
 
@@ -109,7 +117,7 @@ export const CommercialRegistrationCard: React.FC<{ compact?: boolean }> = ({ co
             <QrCode className="w-full h-full text-emerald-800" />
           </div>
           <div>
-            <span className="text-xs font-black text-emerald-950 block font-mono">7054828277</span>
+            <span className="text-xs font-black text-emerald-950 block font-mono">{cr}</span>
             <span className="text-[10px] text-emerald-700 font-medium block mt-0.5">
               {tx('رمز التحقق الإلكتروني المباشر', 'Electronic QR Verification')}
             </span>

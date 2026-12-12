@@ -1,10 +1,10 @@
 /**
- * Enterprise Excel export (.xlsx) on the approved Marshal Logistic letterhead: the header artwork
- * (navy band, gold ribbon, logo) and contact footer artwork are embedded as real images, followed by the
+ * Enterprise Excel export (.xlsx) on the DURRAT AL-SAFEER letterhead: the header
+ * and contact footer artwork are embedded as real images, followed by the
  * stamp image set in system settings. The sheet is RTL and prints on A4 landscape.
  */
 import ExcelJS from 'exceljs';
-import { BRAND, BRAND_ARGB, BRAND_ASSETS, LoadedImage, loadHtmlImage, loadImageAsset, toAbsoluteUrl } from './brandAssets';
+import { BRAND, BRAND_ARGB, BRAND_ASSETS, LoadedImage, getLetterheadArtwork, loadHtmlImage, loadImageAsset } from './brandAssets';
 import {
   EnterpriseExportOptions,
   escapeHtml,
@@ -12,14 +12,13 @@ import {
   getExportCompanyInfo,
   getExportRoleLabel,
 } from './exportUtils';
-import { LETTERHEAD_ART, LETTERHEAD_CONTACT, LETTERHEAD_CONTACT_LINE } from './letterhead';
 import { getPrintLanguage, getPrintLocale, translatePrintText } from './printI18n';
 
 const COLUMN_PX_PER_CHAR = 7;
 const EMU_PER_PX = 9525;
 const HEADER_DISPLAY_PX = 150;
 const FOOTER_DISPLAY_PX = 56;
-const GOLD_TINT_ARGB = 'FFFBF4E3';
+const GOLD_TINT_ARGB = 'FFEBF5EE';
 
 export interface ExcelBrandAssets {
   header?: LoadedImage;
@@ -47,60 +46,22 @@ function createCanvas(width: number, height: number) {
   return context ? { canvas, context } : null;
 }
 
-/** Recomposes the approved header at the sheet width: logo block, band stretched along its clean column, gold ribbon. */
-async function composeHeaderArt(widthPx: number, targetHeightPx: number): Promise<LoadedImage | null> {
-  const art = await loadHtmlImage(toAbsoluteUrl(BRAND_ASSETS.letterhead.portrait.header));
+async function composeArtwork(src: string, widthPx: number, targetHeightPx: number): Promise<LoadedImage | null> {
+  const art = await loadHtmlImage(src);
   if (!art) return null;
-  const { width: artW, height: artH, stretchX } = LETTERHEAD_ART.header;
-  const scaleX = art.naturalWidth / artW;
   const outScale = Math.min(2, 3000 / widthPx);
   const outW = Math.round(widthPx * outScale);
-  const k = Math.min((targetHeightPx * outScale) / artH, outW / artW);
-  const outH = Math.round(artH * k);
-  const leftW = Math.round(stretchX * k);
-  const rightW = Math.round((artW - stretchX) * k);
+  const outH = Math.round(targetHeightPx * outScale);
   const surface = createCanvas(outW, outH);
   if (!surface) return null;
   const { canvas, context } = surface;
-  const cut = stretchX * scaleX;
-
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, outW, outH);
   context.imageSmoothingQuality = 'high';
-  context.drawImage(art, 0, 0, cut, art.naturalHeight, 0, 0, leftW, outH);
-  context.imageSmoothingEnabled = false;
-  context.drawImage(art, cut, 0, 1, art.naturalHeight, leftW - 1, 0, outW - leftW - rightW + 2, outH);
-  context.imageSmoothingEnabled = true;
-  context.drawImage(art, cut, 0, art.naturalWidth - cut, art.naturalHeight, outW - rightW, 0, rightW, outH);
-  return { dataUrl: canvas.toDataURL('image/png'), width: outW, height: outH };
-}
-
-/** Recomposes the approved footer at the sheet width: the three contact items spread evenly. */
-async function composeFooterArt(widthPx: number, targetHeightPx: number): Promise<LoadedImage | null> {
-  const art = await loadHtmlImage(toAbsoluteUrl(BRAND_ASSETS.letterhead.portrait.footer));
-  if (!art) return null;
-  const { width: artW, height: artH, items, pad } = LETTERHEAD_ART.footer;
-  const scaleX = art.naturalWidth / artW;
-  const outScale = Math.min(2, 3000 / widthPx);
-  const outW = Math.round(widthPx * outScale);
-  const margin = items[0][0] - pad;
-  const itemsArtW = items.reduce((sum, [from, to]) => sum + (to - from + 1 + 2 * pad), 0);
-  const k = Math.min((targetHeightPx * outScale) / artH, outW / (itemsArtW + 2 * margin));
-  const outH = Math.round(artH * k);
-  const surface = createCanvas(outW, outH);
-  if (!surface) return null;
-  const { canvas, context } = surface;
-
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, outW, outH);
-  context.imageSmoothingQuality = 'high';
-  const gap = (outW - 2 * margin * k - itemsArtW * k) / (items.length - 1);
-  let x = margin * k;
-  for (const [from, to] of items) {
-    const itemW = to - from + 1 + 2 * pad;
-    context.drawImage(art, (from - pad) * scaleX, 0, itemW * scaleX, art.naturalHeight, x, 0, itemW * k, outH);
-    x += itemW * k + gap;
-  }
+  const scale = Math.min(outW / art.naturalWidth, outH / art.naturalHeight);
+  const width = art.naturalWidth * scale;
+  const height = art.naturalHeight * scale;
+  context.drawImage(art, (outW - width) / 2, (outH - height) / 2, width, height);
   return { dataUrl: canvas.toDataURL('image/png'), width: outW, height: outH };
 }
 
@@ -135,7 +96,7 @@ function buildSealSvg(labels: { labelAr: string; labelEn: string; crNumber: stri
     : '';
   return `<svg width="240" height="240" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
     <circle cx="120" cy="120" r="114" fill="#FFFFFF" stroke="${BRAND.gold}" stroke-width="5" />
-    <circle cx="120" cy="120" r="105" fill="#FFFDF5" stroke="${BRAND.goldDark}" stroke-width="2.5" stroke-dasharray="6 4" />
+    <circle cx="120" cy="120" r="105" fill="#EBF5EE" stroke="${BRAND.goldDark}" stroke-width="2.5" stroke-dasharray="6 4" />
     <circle cx="120" cy="120" r="95" fill="#FFFFFF" stroke="${BRAND.gold}" stroke-width="1.5" />
     ${emblem}
     <text x="120" y="44" text-anchor="middle" font-family="Arial, Tahoma" font-size="12" font-weight="900" fill="${BRAND.goldDark}" letter-spacing="1">★ معتمد رسمياً ★</text>
@@ -160,9 +121,10 @@ async function loadStampImage(company: ReturnType<typeof getExportCompanyInfo>):
 
 async function loadExcelBrandAssets(options: EnterpriseExportOptions): Promise<ExcelBrandAssets> {
   const { sheetPx } = getSheetLayout(options.columns.length);
+  const artwork = getLetterheadArtwork('landscape');
   const [header, footer, stamp] = await Promise.all([
-    composeHeaderArt(sheetPx, HEADER_DISPLAY_PX),
-    composeFooterArt(sheetPx, FOOTER_DISPLAY_PX),
+    composeArtwork(artwork.header, sheetPx, HEADER_DISPLAY_PX),
+    composeArtwork(artwork.footer, sheetPx, FOOTER_DISPLAY_PX),
     loadStampImage(getExportCompanyInfo()),
   ]);
   return { header: header ?? undefined, footer: footer ?? undefined, stamp: stamp ?? undefined };
@@ -430,7 +392,7 @@ export function buildEnterpriseWorkbook(
     mergeRow(r, 1, totalCols);
     styleRange(r, 1, totalCols, (cell) => (cell.border = { top: edge(BRAND_ARGB.gold, 'medium') }));
     const cell = ws.getCell(r, 1);
-    cell.value = LETTERHEAD_CONTACT_LINE;
+    cell.value = [company.address, company.phone].filter(Boolean).join(' • ');
     cell.alignment = { vertical: 'middle', horizontal: 'center' };
     cell.font = { name: 'Arial', size: 9, bold: true, color: { argb: BRAND_ARGB.navy } };
   }
@@ -445,7 +407,7 @@ export function buildEnterpriseWorkbook(
 
   // Print setup: column headers repeat on every page, contact details and page numbers in the page footer
   ws.pageSetup.printTitlesRow = `${headerRow}:${headerRow}`;
-  ws.headerFooter.oddFooter = `&L&"Arial,Regular"&8${LETTERHEAD_CONTACT.website}  •  ${LETTERHEAD_CONTACT.phone}&R&"Arial,Regular"&8&P / &N`;
+  ws.headerFooter.oddFooter = `&L&"Arial,Regular"&8${company.phone.replace(/&/g, '&&')}&R&"Arial,Regular"&8&P / &N`;
 
   return workbook;
 }
@@ -523,7 +485,7 @@ function fallbackHtmlExcelExport(options: EnterpriseExportOptions, now: Date) {
         `
           )
           .join('')}
-        <tr><td colspan="${totalCols}" class="contact">${LETTERHEAD_CONTACT_LINE}</td></tr>
+        <tr><td colspan="${totalCols}" class="contact">${escapeHtml([company.address, company.phone].filter(Boolean).join(' • '))}</td></tr>
       </table>
     </body>
     </html>

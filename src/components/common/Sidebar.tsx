@@ -332,7 +332,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Footer info */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/20 text-center">
-          <p className="text-[10px] text-slate-500 font-medium font-sans">MARSHAL LOGISTIC v2.4 • KSA</p>
+          <p className="text-[10px] text-slate-500 font-medium font-sans">DURRAT AL-SAFEER v2.4 • KSA</p>
         </div>
       </aside>
     </>

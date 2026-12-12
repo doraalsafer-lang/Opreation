@@ -2075,7 +2075,7 @@ export const FuelManagement: React.FC = () => {
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
                 رقم الحساب لدى مزود الخدمة:{' '}
-                <strong>{companySettings.fuelContractAccount || 'MARSHAL-FLEETPLUS-9901'}</strong> • رقم العقد:{' '}
+                <strong>{companySettings.fuelContractAccount || 'DURRAT-FLEETPLUS-9901'}</strong> • رقم العقد:{' '}
                 <strong>{companySettings.fuelContractNumber || 'FLT-FUEL-2026/01'}</strong>
               </span>
             </div>
@@ -2280,7 +2280,7 @@ export const FuelManagement: React.FC = () => {
               </button>
               <button
                 onClick={() => setSelectedCardForDetails(null)}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold cursor-pointer"
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold cursor-pointer"
               >
                 إغلاق
               </button>

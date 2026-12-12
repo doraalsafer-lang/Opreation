@@ -1,17 +1,17 @@
 /**
- * Marshal Logistic visual identity: official artwork extracted from the approved letterhead (public/brand),
+ * Durrat Al-Safeer visual identity and asset resolution,
  * the palette sampled from it, and resolution of the logo / stamp images configured in system settings.
  */
 import { CompanyProfileSettings, loadCompanySettings } from '../services/settingsService';
 
 /** Colors sampled from the approved letterhead. */
 export const BRAND = {
-  navy: '#061731',
-  navyMid: '#12284c',
-  gold: '#cf9b35',
-  goldLight: '#e5cd77',
-  goldDark: '#b57f1f',
-  goldBand: '#dfc16f',
+  navy: '#111827',
+  navyMid: '#0B0F14',
+  gold: '#0F6B26',
+  goldLight: '#BBF7D0',
+  goldDark: '#094A19',
+  goldBand: '#16A34A',
 } as const;
 
 const toArgb = (hex: string) => `FF${hex.slice(1).toUpperCase()}`;
@@ -30,21 +30,39 @@ const BASE_URL = (import.meta.env?.BASE_URL ?? '/').replace(/\/?$/, '/');
 const brandFile = (file: string) => `${BASE_URL}brand/${file}`;
 
 export const BRAND_ASSETS = {
-  emblem: brandFile('marshal-emblem.png'),
-  logo: brandFile('marshal-logo.png'),
-  favicon: brandFile('favicon.png'),
-  letterhead: {
-    portrait: {
-      header: brandFile('letterhead-header.png'),
-      footer: brandFile('letterhead-footer.png'),
-    },
-    landscape: {
-      header: brandFile('letterhead-header-landscape.png'),
-      footer: brandFile('letterhead-footer-landscape.png'),
-    },
-    watermark: brandFile('letterhead-watermark.png'),
-  },
+  emblem: brandFile('durrat-al-safeer-logo.svg'),
+  logo: brandFile('durrat-al-safeer-logo.svg'),
+  favicon: brandFile('favicon.svg'),
 } as const;
+
+const MONOGRAM = `<path fill="#111827" fill-rule="evenodd" d="M20 20h225c163 0 249 89 249 277S408 575 245 575H20V20zm145 125v305h72c77 0 111-45 111-153s-34-152-111-152h-72z"/><path fill="#0F6B26" fill-rule="evenodd" d="M210 220h280c115 0 176 55 176 145 0 70-36 115-100 135 34 15 56 41 75 78l49 122H525l-40-97c-14-35-32-53-62-53h-66v150H210V220zm147 106v119h115c31 0 48-21 48-60s-17-59-48-59H357z"/>`;
+const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+const svgUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+
+/** Repeated print artwork is self-contained so it also works in print windows and page margins. */
+export function getLetterheadArtwork(orientation: 'portrait' | 'landscape' = 'portrait', settings = loadCompanySettings()) {
+  const width = orientation === 'portrait' ? 2480 : 3508;
+  const nameAr = xml(settings.companyNameAr || 'شركة درة السفير للخدمات اللوجستية');
+  const nameEn = xml(settings.companyNameEn || 'DURRAT AL-SAFEER');
+  const cr = xml(settings.crNumber || '—');
+  const vat = xml(settings.taxNumber || '—');
+  const contact = xml([settings.headquarters, settings.city, settings.phone, settings.email].filter(Boolean).join('  •  '));
+  const header = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="744" viewBox="0 0 ${width} 744">
+    <rect width="100%" height="100%" fill="white"/>
+    <g transform="translate(130 90) scale(.66)">${MONOGRAM}</g>
+    <text x="${width - 130}" y="220" text-anchor="end" direction="rtl" font-family="Arial, sans-serif" font-size="94" font-weight="bold" fill="#111827">${nameAr}</text>
+    <text x="${width - 130}" y="335" text-anchor="end" font-family="Arial, sans-serif" font-size="75" font-weight="bold" fill="#0F6B26">${nameEn}</text>
+    <text x="${width - 130}" y="440" text-anchor="end" font-family="Arial, sans-serif" font-size="45" fill="#111827">CR: ${cr}   •   VAT: ${vat}</text>
+    <rect x="100" y="630" width="${width - 200}" height="20" fill="#0F6B26"/><rect x="100" y="664" width="${width - 200}" height="8" fill="#111827"/>
+  </svg>`;
+  const footer = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="208" viewBox="0 0 ${width} 208">
+    <rect width="100%" height="100%" fill="white"/>
+    <rect x="100" y="20" width="${width - 200}" height="9" fill="#0F6B26"/>
+    <text x="${width / 2}" y="112" text-anchor="middle" font-family="Arial, sans-serif" font-size="38" fill="#111827">${contact}</text>
+    <text x="${width / 2}" y="170" text-anchor="middle" font-family="Arial, sans-serif" font-size="32" font-weight="bold" fill="#0F6B26">${nameEn}</text>
+  </svg>`;
+  return { header: svgUrl(header), footer: svgUrl(footer), watermark: svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="700" height="720" viewBox="0 0 700 720">${MONOGRAM}</svg>`) };
+}
 
 /** Print windows and iframes are written with document.write, so every URL must be absolute. */
 export function toAbsoluteUrl(url: string): string {

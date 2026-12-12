@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+@theme {
+  --color-emerald-50: #EBF5EE;
+  --color-emerald-200: #BBF7D0;
+  --color-emerald-500: #16A34A;
+  --color-emerald-600: #0F6B26;
+  --color-emerald-700: #094A19;
+  --color-slate-900: #111827;
+  --color-slate-950: #0B0F14;
+}
+
 @layer base {
   body {
     font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;

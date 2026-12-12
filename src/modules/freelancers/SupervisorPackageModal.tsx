@@ -334,7 +334,7 @@ export const SupervisorPackageModal: React.FC<SupervisorPackageModalProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
+            className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
           >
             {loading ? tx('جارٍ الإصدار...', 'Creating...') : tx('اعتماد تسليم الحزمة للمشرف', 'Issue Package to Supervisor')}
           </button>

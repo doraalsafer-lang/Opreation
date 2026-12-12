@@ -466,7 +466,7 @@ export const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsPr
                     onClick={() => handleOpenWorkOrderModal(alert)}
                     className={`px-3.5 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs ${
                       isOverdue || isCritical
-                        ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                         : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                     }`}
                   >
@@ -571,7 +571,7 @@ export const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsPr
                 <button
                   type="submit"
                   disabled={isCreatingMaint}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isCreatingMaint ? t('loading') : tx('تأكيد وإصدار أمر الصيانة', 'Confirm & Issue Work Order')}
                 </button>

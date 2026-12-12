@@ -26,7 +26,7 @@ function isPublicRequest(request: Request): boolean {
     (request.method === 'GET' && /^\/api\/files\/(?:branding|public)\//.test(path));
 }
 
-export const onRequest: PagesFunction = async ({ request, next, env }) => {
+export const onRequest: PagesFunction<AuthEnvironment> = async ({ request, next, env }) => {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
@@ -44,7 +44,7 @@ export const onRequest: PagesFunction = async ({ request, next, env }) => {
   ]);
   const routeKey = `${request.method} ${requestPath}`;
   if (requestPath.startsWith('/api/') && !publicRequest && !temporaryPasswordAllowedRoutes.has(routeKey)) {
-    const authEnvironment = env as AuthEnvironment;
+    const authEnvironment = env;
     const user = requestPath.startsWith('/api/files/') || requestPath === '/api/upload'
       ? await authenticateAssetRequest(request, authEnvironment)
       : await authenticateRequest(request, authEnvironment);

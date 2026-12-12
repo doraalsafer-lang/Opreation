@@ -52,16 +52,18 @@ const RELATED_COLLECTIONS: Record<string, string[]> = {
   vehicle_shifts: ['attendance', 'vehicles', 'drivers'],
   vehicles: ['documents', 'drivers'],
   drivers: ['documents', 'vehicles', 'rented_accounts'],
-  fuel_records: ['fuel_chips', 'vehicles'],
+  fuel_records: ['fuel_chips', 'vehicles', 'driver_payrolls', 'payroll_deduction_items'],
   fuel_chips: ['fuel_records'],
+  maintenance_records: ['vehicles'],
   platform_contracts: ['delivery_platforms', 'documents'],
   delivery_platforms: ['platform_contracts'],
-  cash_settlements: ['drivers', 'driver_payrolls', 'freelancer_rentals'],
-  driver_payrolls: ['driver_advances', 'cash_settlements', 'drivers', 'freelancer_rentals', 'violations'],
-  violations: ['driver_payrolls', 'drivers'],
-  driver_advances: ['driver_payrolls'],
+  cash_settlements: ['drivers', 'driver_payrolls', 'payroll_deduction_items', 'freelancer_rentals'],
+  driver_payrolls: ['driver_advances', 'cash_settlements', 'drivers', 'freelancer_rentals', 'violations', 'payroll_deduction_items', 'payroll_advance_allocations'],
+  violations: ['driver_payrolls', 'payroll_deduction_items', 'drivers'],
+  driver_advances: ['driver_payrolls', 'payroll_deduction_items', 'payroll_advance_allocations'],
   payroll_deduction_payments: ['payroll_deduction_items', 'driver_advances', 'driver_payrolls'],
   freelancer_rentals: ['rented_accounts', 'freelancer_payments', 'freelancer_entitlements'],
+  rented_accounts: ['freelancer_rentals', 'freelancer_payments', 'freelancer_entitlements'],
   freelancer_payments: ['freelancer_rentals', 'supervisor_account_packages', 'freelancer_entitlements'],
   freelancer_rent_collections: ['freelancer_rentals', 'freelancer_payments', 'freelancer_entitlements'],
   freelancer_entitlements: ['freelancer_rentals', 'freelancer_payments', 'freelancer_entitlement_events'],
@@ -205,8 +207,9 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
       invalidateCollectionCache(collectionName);
     }
     if (response.status === 403) {
-      void response.clone().json().then((result: { error?: string }) => {
-        if (result.error === 'يجب تغيير كلمة المرور المؤقتة قبل استخدام النظام' && typeof window !== 'undefined') {
+      void response.clone().json().then((result) => {
+        if (result && typeof result === 'object' && 'error' in result &&
+            result.error === 'يجب تغيير كلمة المرور المؤقتة قبل استخدام النظام' && typeof window !== 'undefined') {
           window.dispatchEvent(new Event('fleetops_force_password_change'));
         }
       }).catch(() => undefined);
@@ -301,7 +304,7 @@ export async function changePasswordWithApi(newPassword: string): Promise<boolea
     body: JSON.stringify({ newPassword }),
   });
   if (!response.ok) {
-    let result: { error?: string } | null = null;
+    let result: { error?: string; details?: string } | null = null;
     try {
       result = await response.json();
     } catch {
@@ -373,8 +376,7 @@ export async function fetchCollection<T>(
     url += `?${params.toString()}`;
   }
 
-  let request: Promise<unknown[]>;
-  request = (async () => {
+  const request: Promise<unknown[]> = Promise.resolve().then(async () => {
     let requestEpoch = collectionCacheEpoch;
     let requestVersion = collectionCacheVersions.get(canonicalCollectionName(collectionName)) || 0;
 
@@ -420,7 +422,7 @@ export async function fetchCollection<T>(
     } finally {
       if (collectionCache.get(key)?.inFlight === request) collectionCache.delete(key);
     }
-  })();
+  });
 
   collectionCache.set(key, {
     ...(cached?.value ? { value: cached.value } : {}),
@@ -618,11 +620,11 @@ export function subscribeToDocument<T>(
 // إعدادات الشركة
 export async function getCompanySettings(): Promise<CompanySettings> {
   const defaultSettings: CompanySettings = {
-    companyName: 'شركة مارشال لوجستك (MARSHAL LOGISTIC LLC)',
-    commercialRegistration: '7054828277',
-    taxNumber: '310298471200003',
+    companyName: 'شركة درة السفير للخدمات اللوجستية (DURRAT AL-SAFEER)',
+    commercialRegistration: '',
+    taxNumber: '',
     phone: '+966 11 456 7890',
-    email: 'operations@marshal-logistic.sa',
+    email: '',
     address: 'الرياض - المملكة العربية السعودية',
     defaultCurrency: 'SAR',
     fuelPricePerLiter91: 2.18,

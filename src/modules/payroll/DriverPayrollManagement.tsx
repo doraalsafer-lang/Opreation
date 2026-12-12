@@ -428,7 +428,7 @@ export const DriverPayrollManagement: React.FC = () => {
     const rejectionReason = decision === 'rejected'
       ? window.prompt('سبب رفض السلفة (اختياري):')
       : '';
-    if (decision === 'rejected' && rejectionReason === null) return;
+    if (rejectionReason === null) return;
     const decidedAt = new Date().toISOString();
     const update: Partial<DriverAdvanceRecord> = decision === 'approved'
       ? {
@@ -832,7 +832,7 @@ export const DriverPayrollManagement: React.FC = () => {
             type="button"
             onClick={() => printFullMonthlyPayrollReport(selectedMonth, monthPayrolls)}
             disabled={monthPayrolls.length === 0}
-            className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             title={language === 'ar' ? 'طباعة كشف مسير رواتب الشهر بالكامل' : 'Print Full Month Payroll'}
           >
             <Printer className="w-4 h-4 text-emerald-400" />

@@ -90,7 +90,7 @@ export const StatCard: React.FC<StatCardProps> = ({
   // Role Access Guard: if allowedRoles is specified and user cannot access, render redacted/protected card
   const hasAccess = !allowedRoles || (currentUser && allowedRoles.includes(currentUser.role));
 
-  // Color schemes matching Marshal Logistic Identity (Gold #D4AF37, Navy #0B132B, Slate, Emerald, Blue)
+  // Color schemes matching Durrat Al-Safeer identity (Green, Navy, Slate, Emerald, Blue)
   const schemeStyles: Record<
     string,
     {
@@ -202,7 +202,7 @@ export const StatCard: React.FC<StatCardProps> = ({
         onClick ? 'cursor-pointer hover:-translate-y-0.5' : ''
       }`}
     >
-      {/* Subtle Ambient Gradient Background matching Marshal Palette */}
+      {/* Subtle ambient gradient using the Durrat Al-Safeer palette */}
       <div
         className={`absolute inset-0 bg-gradient-to-br ${currentScheme.glowGradient} opacity-60 pointer-events-none transition-opacity group-hover:opacity-100`}
       />

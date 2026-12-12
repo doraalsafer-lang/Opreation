@@ -210,7 +210,7 @@ export function downloadBackupFile(backup: SystemBackupRecord): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `marshall-backup-${formatBackupDate(new Date(backup.createdAt))}.json`;
+  link.download = `durrat-al-safeer-backup-${formatBackupDate(new Date(backup.createdAt))}.json`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -223,9 +223,9 @@ function buildExportData(backup: SystemBackupRecord) {
     Object.entries(data).map(([collection, records]) => [collection, records.length])
   );
   return {
-    app: 'Marshall Logistics',
+    app: 'DURRAT AL-SAFEER',
     version: SYSTEM_VERSION,
-    format: 'marshall-backup-v1',
+    format: 'durrat-al-safeer-backup-v1',
     metadata: {
       timestamp: backup.createdAt,
       systemVersion: SYSTEM_VERSION,
@@ -359,7 +359,7 @@ export async function restoreFromExternalJson(
     throw new Error('عدد سجلات النسخة يتجاوز الحد المسموح للاستعادة.');
   }
 
-  if (parsed.format && parsed.format !== 'marshall-backup-v1' && parsed.format !== 'fleetops-backup-v1') {
+  if (parsed.format && parsed.format !== 'durrat-al-safeer-backup-v1' && parsed.format !== 'marshall-backup-v1' && parsed.format !== 'fleetops-backup-v1') {
     throw new Error('إصدار تنسيق النسخة الاحتياطية غير مدعوم.');
   }
 

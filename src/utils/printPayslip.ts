@@ -1,6 +1,6 @@
 import { DriverPayrollRecord } from '../types';
 import { BRAND } from './brandAssets';
-import { escapeHtml, getExportCompanyInfo, getMarshalOfficialSealMarkup } from './exportUtils';
+import { escapeHtml, getExportCompanyInfo, getDurratOfficialSealMarkup } from './exportUtils';
 import { buildLetterheadDocument, getDocTitleBarHtml } from './letterhead';
 import { printHtmlViaIframe } from './printDocumentHelpers';
 import { getPrintLocale, preservePrintData } from './printI18n';
@@ -197,7 +197,7 @@ export function generatePayslipHtml(payroll: DriverPayrollRecord): string {
       </div>
 
       <div class="sign-box" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        ${getMarshalOfficialSealMarkup({
+        ${getDurratOfficialSealMarkup({
           size: 85,
           labelAr: company.stampTextAr,
           labelEn: company.stampTextEn,

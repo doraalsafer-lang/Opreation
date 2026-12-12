@@ -23,8 +23,8 @@
 11. **Expense Self-Approval**: A user creating an expense and immediately setting `approvalStatus: "approved"`.
 12. **Unauthenticated Read Scraping**: Scraping `/drivers` or `/violations` without authentication credentials.
 
-## 3. Test Runner Invariant
-Every test in `firestore.rules.test.ts` asserts `assertFails` for all 12 dirty payloads and `assertSucceeds` only for authenticated, authorized, validated operations.
+## 3. Data Access
+Application data is accessed through the Cloudflare D1-backed `/api/*` routes. Firebase/Firestore rules are not used by this application.
 
 ## 4. Runtime Authentication Configuration
 - Configure a random `AUTH_SECRET` of at least 32 characters as a Cloudflare Pages secret in every environment. Do not commit the secret or place it in client-side variables.

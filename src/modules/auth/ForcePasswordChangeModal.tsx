@@ -80,7 +80,7 @@ export const ForcePasswordChangeModal: React.FC = () => {
               required
               minLength={8}
               placeholder="••••••••"
-              className="w-full ps-9 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 outline-hidden"
+              className="w-full ps-9 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-hidden"
             />
           </div>
         </div>
@@ -98,7 +98,7 @@ export const ForcePasswordChangeModal: React.FC = () => {
               required
               minLength={8}
               placeholder="••••••••"
-              className="w-full ps-9 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-slate-900/10 focus:border-slate-800 outline-hidden"
+              className="w-full ps-9 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-hidden"
             />
           </div>
         </div>

@@ -24,8 +24,8 @@ export const TEMPLATE_GROUPS: Array<{ id: TemplateGroupId; label: string }> = [
 ];
 
 export const COMPANY_DEFAULTS = {
-  name: 'شركة مارشال لوجستيكس',
-  crNumber: '7054828277',
+  name: 'شركة درة السفير للخدمات اللوجستية',
+  crNumber: '',
 } as const;
 
 export interface PlaceholderDef { key: string; label: string }
@@ -153,7 +153,7 @@ export const LETTER_TEMPLATES: LetterTemplate[] = [
     category: 'insurance',
     name: 'طلب إضافة / حذف مركبة من وثيقة التأمين الموحدة',
     title: 'طلب إضافة / حذف مركبة من وثيقة التأمين',
-    subject: 'طلب إضافة / حذف مركبة من وثيقة التأمين الموحدة لأسطول مارشال لوجستيكس',
+    subject: 'طلب إضافة / حذف مركبة من وثيقة التأمين الموحدة لأسطول درة السفير',
     recipient: 'السادة / شركة التأمين',
     recipientTitle: 'المحترمين',
     contentHtml: `<p>إشارة إلى وثيقة التأمين الموحدة للأسطول رقم ${B('policy_number')} الصادرة لصالح ${COMPANY_IDENT}، نأمل التكرم بإجراء الملحق التالي على الوثيقة (إضافة / حذف) اعتباراً من تاريخ ${B('issue_date_gregorian')}:</p>

@@ -1,5 +1,5 @@
 /**
- * Export suite for MARSHAL LOGISTIC (مارشال لوجستيكس): shared export types and company info, CSV,
+ * Export suite for DURRAT AL-SAFEER (درة السفير): shared export types and company info, CSV,
  * official PDF (print) documents on the approved letterhead, and the official stamp.
  * Excel workbooks are built in excelExport.ts.
  */
@@ -47,16 +47,16 @@ export function getExportCompanyInfo(): {
 } {
   const settings = loadCompanySettings();
   return {
-    nameAr: settings.companyNameAr || 'شركة مارشال لوجيستيكس',
-    nameEn: settings.companyNameEn || 'MARSHAL LOGISTIC LLC',
-    crNumber: settings.crNumber || '7054828277',
-    vatNumber: settings.taxNumber || '310298471200003',
+    nameAr: settings.companyNameAr || 'شركة درة السفير للخدمات اللوجستية',
+    nameEn: settings.companyNameEn || 'DURRAT AL-SAFEER',
+    crNumber: settings.crNumber || '—',
+    vatNumber: settings.taxNumber || '—',
     address: settings.headquarters || 'المملكة العربية السعودية - الرياض - طريق الملك فهد',
     phone: settings.phone || '+966 11 456 7890',
-    systemName: settings.systemName || 'منظومة مارشال لوجستيكس السحابية | MARSHAL LOGISTIC ERP',
+    systemName: settings.systemName || 'منظومة درة السفير السحابية | DURRAT AL-SAFEER ERP',
     stampImage: getCompanyStamp(settings),
-    stampTextAr: settings.stampTextAr || 'مارشال لوجستيكس',
-    stampTextEn: settings.stampTextEn || 'MARSHAL LOGISTIC KSA',
+    stampTextAr: settings.stampTextAr || 'درة السفير',
+    stampTextEn: settings.stampTextEn || 'DURRAT AL-SAFEER',
   };
 }
 
@@ -98,7 +98,7 @@ export function extractCellValue(item: any, col: ExportColumn, language?: PrintL
  * Official stamp markup: the stamp image uploaded in system settings; when none was uploaded,
  * a generated seal built around the official emblem. Pass stampImage '' to force the generated seal.
  */
-export function getMarshalOfficialSealMarkup(options?: {
+export function getDurratOfficialSealMarkup(options?: {
   size?: number;
   labelAr?: string;
   labelEn?: string;
@@ -113,9 +113,9 @@ export function getMarshalOfficialSealMarkup(options?: {
     return `<img class="official-stamp-image" src="${escapeHtml(toAbsoluteUrl(stampImage))}" alt="الختم الرسمي" style="display: inline-block; height: ${size}px; width: auto; max-width: ${Math.round(size * 1.6)}px; object-fit: contain; transform: rotate(-6deg);" />`;
   }
 
-  const labelAr = escapeHtml(options?.labelAr || company.stampTextAr || 'مارشال لوجستيكس');
-  const labelEn = escapeHtml(options?.labelEn || company.stampTextEn || 'MARSHAL LOGISTIC');
-  const cr = escapeHtml(options?.crNumber || company.crNumber || '7054828277');
+  const labelAr = escapeHtml(options?.labelAr || company.stampTextAr || 'درة السفير');
+  const labelEn = escapeHtml(options?.labelEn || company.stampTextEn || 'DURRAT AL-SAFEER');
+  const cr = escapeHtml(options?.crNumber || company.crNumber || '—');
 
   return `
     <div class="official-seal-badge" style="width: ${size}px; height: ${size}px; border-radius: 50%; border: 2.5px solid ${BRAND.gold}; padding: 2px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; transform: rotate(-7deg); text-align: center; box-sizing: border-box; position: relative;">
@@ -254,7 +254,7 @@ export function buildOfficialPDFHtml(options: EnterpriseExportOptions): string {
         </div>
 
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-          ${getMarshalOfficialSealMarkup({
+          ${getDurratOfficialSealMarkup({
             size: 96,
             labelAr: company.stampTextAr,
             labelEn: company.stampTextEn,
@@ -432,7 +432,7 @@ export function buildReportMemoHtml(report: any, currentUser?: any): string {
         </div>
 
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-          ${getMarshalOfficialSealMarkup({
+          ${getDurratOfficialSealMarkup({
             size: 96,
             labelAr: company.stampTextAr,
             labelEn: company.stampTextEn,

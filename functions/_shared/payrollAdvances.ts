@@ -96,12 +96,12 @@ const ledgerSchema = [
       amount REAL NOT NULL CHECK(amount > 0), createdAt TEXT NOT NULL,
       PRIMARY KEY (payrollId, advanceId), UNIQUE (advanceId, month))`,
     `CREATE TABLE IF NOT EXISTS payroll_deduction_items (
-      id TEXT PRIMARY KEY, payrollId TEXT NOT NULL, driverId TEXT NOT NULL, month TEXT NOT NULL,
+      id TEXT PRIMARY KEY, payrollId TEXT NOT NULL REFERENCES driver_payrolls(id) ON DELETE RESTRICT, driverId TEXT NOT NULL, month TEXT NOT NULL,
       kind TEXT NOT NULL, sourceId TEXT NOT NULL, amount REAL NOT NULL CHECK(amount > 0),
       paidAmount REAL NOT NULL DEFAULT 0 CHECK(paidAmount >= 0 AND paidAmount <= amount),
       UNIQUE(payrollId, kind, sourceId))`,
     `CREATE TABLE IF NOT EXISTS payroll_deduction_payments (
-      id TEXT PRIMARY KEY, itemId TEXT NOT NULL, amount REAL NOT NULL CHECK(amount > 0),
+      id TEXT PRIMARY KEY, itemId TEXT NOT NULL REFERENCES payroll_deduction_items(id) ON DELETE RESTRICT, amount REAL NOT NULL CHECK(amount > 0),
       confirmedById TEXT NOT NULL, confirmedByName TEXT NOT NULL, confirmedAt TEXT NOT NULL)`,
     'CREATE INDEX IF NOT EXISTS payroll_deduction_items_source ON payroll_deduction_items(kind, sourceId)',
     'CREATE INDEX IF NOT EXISTS payroll_deduction_items_driver_month ON payroll_deduction_items(driverId, month)',
@@ -113,6 +113,21 @@ export const payrollLedgerRequiredColumns: Record<string, string[]> = {
   payroll_deduction_items: ['id', 'payrollId', 'driverId', 'month', 'kind', 'sourceId', 'amount', 'paidAmount'],
   payroll_deduction_payments: ['id', 'itemId', 'amount', 'confirmedById', 'confirmedByName', 'confirmedAt'],
 };
+
+async function requireUniqueId(db: D1Database, table: string): Promise<void> {
+  const info = await db.prepare(`PRAGMA table_info("${table}")`).all<{ name: string; pk: number }>();
+  const primaryKey = (info.results || []).filter((column) => column.pk > 0);
+  if (primaryKey.length === 1 && primaryKey[0].name === 'id') return;
+
+  const indexes = await db.prepare(`PRAGMA index_list("${table}")`).all<{ name: string; unique: number; partial: number }>();
+  for (const index of indexes.results || []) {
+    if (!index.unique || index.partial) continue;
+    const name = index.name.replace(/"/g, '""');
+    const columns = await db.prepare(`PRAGMA index_info("${name}")`).all<{ name: string | null }>();
+    if (columns.results?.length === 1 && columns.results[0].name === 'id') return;
+  }
+  throw new Error(`تعذر حماية المسيرات: يجب أن يكون معرف جدول ${table} مفتاحاً فريداً قبل إنشاء الروابط؛ راجع قاعدة البيانات`);
+}
 
 export async function ensurePayrollGuardSchema(db: D1Database, scope: 'all' | 'source' | 'advance' = 'all'): Promise<void> {
   const payrollColumns = await db.prepare('PRAGMA table_info("driver_payrolls")').all<{ name: string }>();
@@ -128,15 +143,21 @@ export async function ensurePayrollGuardSchema(db: D1Database, scope: 'all' | 's
       ? { payroll_advance_allocations: ['advanceId'], payroll_deduction_items: ['kind', 'sourceId'] }
       : { payroll_deduction_items: ['kind', 'sourceId'] };
   let allExist = true;
+  const existingTables = new Set<string>();
   for (const [table, fields] of Object.entries(required)) {
     const info = await db.prepare(`PRAGMA table_info("${table}")`).all<{ name: string }>();
     const present = new Set((info.results || []).map((column) => column.name));
     if (!present.size && marker) throw new Error(`تعذر حماية المسيرات: جدول ${table} مفقود رغم وجود سجل استقطاعات سابق؛ راجع النسخة الاحتياطية`);
     if (!present.size) allExist = false;
+    else existingTables.add(table);
     const missingFields = fields.filter((field) => !present.has(field));
     if (present.size && missingFields.length) throw new Error(`تعذر حماية المسيرات: جدول ${table} تنقصه الأعمدة: ${missingFields.join(', ')}`);
   }
   if (allExist) return;
+  if (!existingTables.has('payroll_deduction_items')) await requireUniqueId(db, 'driver_payrolls');
+  if (scope === 'all' && !existingTables.has('payroll_deduction_payments') && existingTables.has('payroll_deduction_items')) {
+    await requireUniqueId(db, 'payroll_deduction_items');
+  }
   const statements = scope === 'all' ? ledgerSchema
     : scope === 'advance' ? [ledgerSchema[0], ledgerSchema[1], ledgerSchema[3]]
     : [ledgerSchema[1], ledgerSchema[3]];

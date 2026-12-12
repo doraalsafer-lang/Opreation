@@ -60,7 +60,7 @@ test('fuel records adjust cards atomically and allow final approval by authorize
   const card = (id: string) => sqlite.prepare('SELECT * FROM fuel_chips WHERE id = ?').get(id) as Record<string, number | string>;
   const record = (id: string) => sqlite.prepare('SELECT * FROM fuel_records WHERE id = ?').get(id) as Record<string, string | number | null>;
   const today = new Date().toISOString().slice(0, 10);
-  const newRecord = { id: 'r1', date: `${today} 12:00`, driverId: 'd1', vehicleId: 'v1', chipId: 'c1', totalCost: 40, gasStation: 'A' };
+  const newRecord = { id: 'r1', date: `${today} 12:00`, driverId: 'd1', vehicleId: 'v1', chipId: 'c1', totalCost: 40, gasStation: 'A', odometer: 120 };
 
   assert.equal((await request('POST', 'drivers/d1/availability', 'op', { status: 'inactive' })).status, 403);
   assert.equal((await request('POST', 'drivers/d1/availability', 'gm', { status: 'inactive' })).status, 200);
@@ -203,7 +203,14 @@ test('fuel records adjust cards atomically and allow final approval by authorize
   assert.equal(card('c1').currentMonthSpent, 0);
   assert.equal(card('c1').currentDaySpent, 0);
 
+  sqlite.exec(`CREATE TRIGGER reject_test_odometer BEFORE UPDATE ON vehicles
+    WHEN NEW.currentOdometer = 999 BEGIN SELECT RAISE(ABORT, 'odometer failure'); END`);
+  assert.equal((await request('POST', 'fuel_records', 'op', { ...newRecord, id: 'failed', odometer: 999 })).status, 500);
+  assert.equal(record('failed'), undefined);
+  assert.equal(card('c1').balance, 500);
+  sqlite.exec('DROP TRIGGER reject_test_odometer');
   assert.equal((await request('POST', 'fuel_records', 'op', { ...newRecord, approvalStatus: 'approved', approvedByName: 'forged' })).status, 201);
+  assert.equal((sqlite.prepare("SELECT currentOdometer FROM vehicles WHERE id = 'v1'").get() as { currentOdometer: number }).currentOdometer, 120);
   assert.equal(record('r1').approvalStatus, 'pending');
   assert.equal(record('r1').approvedByName, null);
   assert.equal(card('c1').currentMonthSpent, 40);
@@ -223,6 +230,8 @@ test('fuel records adjust cards atomically and allow final approval by authorize
   assert.equal((await request('PUT', 'fuel_records/r1', 'op', { chipId: 'c3' })).status, 409);
   assert.equal((await request('PUT', 'fuel_chips/c1', 'op', { currentMonthSpent: 0 })).status, 403);
   assert.equal((await request('PUT', 'fuel_records/r1', 'op', { vehicleId: 'v2', odometer: 200 })).status, 200);
+  assert.equal((sqlite.prepare("SELECT currentOdometer FROM vehicles WHERE id = 'v2'").get() as { currentOdometer: number }).currentOdometer, 200);
+  assert.equal((await request('PUT', 'fuel_records/r1', 'op', { odometer: 190 })).status, 200);
   assert.equal((sqlite.prepare("SELECT currentOdometer FROM vehicles WHERE id = 'v2'").get() as { currentOdometer: number }).currentOdometer, 200);
   assert.equal((await request('PUT', 'fuel_records/r1', 'sh', { gasStation: 'B' })).status, 403);
   assert.equal((await request('PUT', 'fuel_records/r1', 'sup', { approvalStatus: 'approved' })).status, 403);

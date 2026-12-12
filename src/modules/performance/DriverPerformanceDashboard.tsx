@@ -228,7 +228,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   };
   const downloadTemplate = () => downloadCsv(
     buildPerformanceCsvTemplate(drivers, language, platforms, contracts),
-    'marshal-driver-performance-template.csv',
+    'durrat-al-safeer-driver-performance-template.csv',
   );
   const recordFailure = async (error: unknown) => {
     const detail = error instanceof Error ? error.message : tx('تعذر تنفيذ العملية.', 'The operation failed.');

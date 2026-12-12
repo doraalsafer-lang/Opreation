@@ -422,7 +422,7 @@ export const DocumentArchive: React.FC = () => {
       return 'التفاصيل والعمليات المالية';
     }
     if (doc.ownerType === 'company') {
-      return 'إدارة الشركة العامة (مارشال)';
+      return 'إدارة شركة درة السفير العامة';
     }
     if (doc.ownerType === 'contract') {
       return 'عقود التشغيل والمنصات';
@@ -942,7 +942,7 @@ export const DocumentArchive: React.FC = () => {
                   } else if (ot === 'company') {
                     setDepartment('الإدارة العامة والشؤون القانونية');
                     setDocType('commercial_register');
-                    setOwnerId('شركة مارشال لوجستيكس');
+                    setOwnerId('شركة درة السفير للخدمات اللوجستية');
                   } else if (ot === 'financial') {
                     setDepartment('الإدارة المالية والمحاسبة');
                     setDocType('platform_revenue_statement');

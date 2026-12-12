@@ -310,7 +310,7 @@ export const ReportingPortal: React.FC = () => {
               </div>
               <button
                 onClick={() => exportReportMemoPDF(selectedReport, currentUser)}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer self-start sm:self-auto"
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer self-start sm:self-auto"
               >
                 <Printer className="w-4 h-4 text-emerald-400" />
                 <span>طباعة مذكرة إدارية رسمية (Official PDF)</span>

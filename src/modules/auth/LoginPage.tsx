@@ -56,8 +56,8 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-900 flex flex-col justify-center items-center p-4 relative overflow-hidden">
       {/* Background Graphic elements */}
-      <div className="absolute top-1/4 -start-20 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -end-20 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-1/4 -start-20 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-1/4 -end-20 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />
 
       {/* Language Switcher in corner */}
       <div className="absolute top-6 end-6">
@@ -71,10 +71,10 @@ export const LoginPage: React.FC = () => {
 
       <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-800 overflow-hidden relative z-10 animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="p-8 pb-6 text-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white border-b border-amber-500/30 flex flex-col items-center">
-          <BrandLogo size="lg" variant="icon" isDark={true} className="mb-3" />
-          <h2 className="text-xl font-black text-amber-400 tracking-wide font-sans">MARSHAL LOGISTIC</h2>
-          <p className="text-xs text-slate-300 font-bold mt-0.5">شركة مارشال لوجيستيكس • س.ت: 7054828277</p>
+        <div className="p-8 pb-6 text-center bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white border-b border-emerald-500/30 flex flex-col items-center">
+          <BrandLogo size="xl" variant="icon" isDark={true} className="mb-3" />
+          <h2 className="text-xl font-black text-white">درة السفير</h2>
+          <p className="text-xs text-emerald-200 font-bold mt-0.5 tracking-wider">DURRAT AL-SAFEER</p>
           <p className="text-[11px] text-slate-400 mt-1 max-w-xs mx-auto leading-relaxed">
             {tx('منظومة الإدارة المتكاملة للأسطول والعمليات اللوجستية', 'Integrated Fleet & Logistics Operations System')}
           </p>
@@ -103,7 +103,7 @@ export const LoginPage: React.FC = () => {
                   placeholder={language === 'ar' ? 'أدخل اسم المستخدم أو رقم الهوية' : 'Enter username or ID'}
                   required
                   autoFocus
-                  className="w-full ps-10 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium focus:bg-white focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-hidden transition-all"
+                  className="w-full ps-10 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-medium focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-hidden transition-all"
                 />
               </div>
             </div>
@@ -116,7 +116,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowHelp(!showHelp)}
-                  className="text-[11px] font-semibold text-amber-600 hover:text-amber-700 flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 cursor-pointer"
                 >
                   <HelpCircle className="w-3 h-3" />
                   <span>{tx('نسيت كلمة المرور؟', 'Forgot password?')}</span>
@@ -130,7 +130,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full ps-10 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-hidden transition-all"
+                  className="w-full ps-10 pe-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 outline-hidden transition-all"
                 />
               </div>
             </div>
@@ -147,7 +147,7 @@ export const LoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-50"
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 disabled:opacity-50"
             >
               <span>{loading ? t('loading') : t('login')}</span>
               <ArrowRight className="w-4 h-4" />

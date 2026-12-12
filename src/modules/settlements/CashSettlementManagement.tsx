@@ -638,7 +638,7 @@ export const CashSettlementManagement: React.FC = () => {
                       setPreselectedDriverId(drv.id);
                       setIsFormOpen(true);
                     }}
-                    className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <PlusCircle className="w-3.5 h-3.5" />
                     <span>تصفية كاش جديدة للكابتن</span>

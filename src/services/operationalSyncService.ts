@@ -80,12 +80,6 @@ async function syncFuelConsumption(record: FuelRecord): Promise<void> {
   ]);
   if (!vehicle) throw new Error(`Fuel record references missing vehicle ${record.vehicleId}.`);
 
-  await updateDocument<Vehicle>('vehicles', record.vehicleId, {
-    currentOdometer: Math.max(vehicle.currentOdometer || 0, Number(record.odometer)),
-    currentMileage: Math.max(vehicle.currentMileage || 0, Number(record.odometer)),
-    lastFuelDate: record.date,
-  });
-
   const lastOilService = maintenanceRecords
     .filter((maintenance) => maintenance.maintenanceType === 'oil_change' && maintenance.status === 'completed')
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];

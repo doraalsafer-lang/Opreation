@@ -21,6 +21,7 @@ import { FinancialOperatorBadge } from '../../components/common/FinancialOperato
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { DriverPayrollRecord } from '../../types';
 import { printPayslipDocument, downloadPayslipHtml } from '../../utils/printPayslip';
+import { loadCompanySettings } from '../../services/settingsService';
 
 interface PayslipModalProps {
   payroll: DriverPayrollRecord | null;
@@ -34,6 +35,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
   onClose,
 }) => {
   if (!payroll) return null;
+  const company = loadCompanySettings();
 
   const handlePrint = () => {
     printPayslipDocument(payroll);
@@ -73,9 +75,9 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
             <div className="flex items-center gap-3">
               <BrandLogo size="md" variant="icon" isDark={false} />
               <div>
-                <h3 className="text-base font-black tracking-tight text-slate-900">شركة مارشال لوجيستيكس</h3>
+                <h3 className="text-base font-black tracking-tight text-slate-900">{company.companyNameAr}</h3>
                 <p className="text-[10px] text-slate-500 font-mono">
-                  إدارة الموارد البشرية والرواتب • س.ت: 7054828277 • نظام حماية الأجور (WPS)
+                  إدارة الموارد البشرية والرواتب • س.ت: {company.crNumber || '—'} • نظام حماية الأجور (WPS)
                 </p>
               </div>
             </div>
@@ -319,7 +321,7 @@ export const PayslipModal: React.FC<PayslipModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span>طباعة مسير الراتب</span>

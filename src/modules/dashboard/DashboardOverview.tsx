@@ -273,7 +273,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     <div className="space-y-5" data-dashboard-overview>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">MARSHAL LOGISTIC · FLEETOPS</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">DURRAT AL-SAFEER · FLEETOPS</p>
           <h1 className="mt-1 text-2xl font-black text-slate-900">{tx('لوحة القيادة', 'Dashboard')}</h1>
           <p className="mt-1 text-sm leading-6 text-slate-500">
             {tx(`مرحباً ${currentUser?.fullName || ''}، تابع الأداء والتشغيل من السجلات المحفوظة.`,

@@ -12,10 +12,10 @@ interface Translations {
 
 export const translations: Translations = {
   // App Branding & Navigation
-  appName: { ar: 'مارشال لوجستيكس | إدارة الأسطول والتشغيل', en: 'MARSHAL LOGISTIC | Fleet Operations' },
+  appName: { ar: 'درة السفير | إدارة الأسطول والتشغيل', en: 'DURRAT AL-SAFEER | Fleet Operations' },
   appTagline: { ar: 'منظومة إدارة تشغيل أساطيل التوصيل والخدمات اللوجستية', en: 'Delivery Fleet & Logistics Management System' },
   enterpriseCloud: { ar: 'السحابة المؤسسية', en: 'Enterprise Cloud' },
-  footerTag: { ar: 'مارشال لوجستيكس v2.4 • MARSHAL LOGISTIC KSA', en: 'MARSHAL LOGISTIC v2.4 • KSA Logistics' },
+  footerTag: { ar: 'درة السفير v2.4 • DURRAT AL-SAFEER', en: 'DURRAT AL-SAFEER v2.4 • KSA Logistics' },
   dashboard: { ar: 'لوحة القيادة', en: 'Dashboard' },
   users: { ar: 'المستخدمون والصلاحيات', en: 'Users & Permissions' },
   drivers: { ar: 'إدارة السائقين', en: 'Drivers' },

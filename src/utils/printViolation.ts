@@ -63,15 +63,15 @@ export function violationPrintBody(
     language,
   })}
   <div style="display:flex;gap:12px;margin-bottom:14px">
-    <div style="flex:1;border:2px solid #162b49;border-radius:8px;padding:10px 14px;background:#f8fafc">
+    <div style="flex:1;border:2px solid #111827;border-radius:8px;padding:10px 14px;background:#f8fafc">
       <div style="font-size:14px;font-weight:800;color:#334155">${isEn ? 'Date' : 'التاريخ'}</div>
       <div class="num" style="font-size:21px;font-weight:900;direction:ltr;text-align:start">${escapeHtml(dateText)}</div>
     </div>
-    <div style="flex:1;border:2px solid #162b49;border-radius:8px;padding:10px 14px;background:#f8fafc">
+    <div style="flex:1;border:2px solid #111827;border-radius:8px;padding:10px 14px;background:#f8fafc">
       <div style="font-size:14px;font-weight:800;color:#334155">${isEn ? 'Time' : 'الوقت'}</div>
       <div style="font-size:21px;font-weight:900">${escapeHtml(timeText)}</div>
     </div>
-    <div style="flex:1;border:2px solid #162b49;border-radius:8px;padding:10px 14px;background:#f8fafc">
+    <div style="flex:1;border:2px solid #111827;border-radius:8px;padding:10px 14px;background:#f8fafc">
       <div style="font-size:14px;font-weight:800;color:#334155">${isEn ? 'Violation Number' : 'رقم المخالفة'}</div>
       <div class="num" style="font-size:21px;font-weight:900;direction:ltr;text-align:start;overflow-wrap:anywhere">${escapeHtml(violationNum)}</div>
     </div>

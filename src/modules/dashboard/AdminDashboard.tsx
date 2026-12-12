@@ -81,7 +81,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
           </h2>
           <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
             {tx(
-              'أنت في لوحة التحكم الإدارية لنظام مارشال لوجستك - إدارة حسابات المستخدمين، مراقبة سجلات الأمان، وتهيئة السجلات.',
+              'أنت في لوحة التحكم الإدارية لنظام درة السفير - إدارة حسابات المستخدمين، مراقبة سجلات الأمان، وتهيئة السجلات.',
               'You are in the exclusive System Admin console - manage users & RBAC, configure enterprise settings, and monitor security audit trails.'
             )}
           </p>

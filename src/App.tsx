@@ -143,8 +143,8 @@ const MainLayout: React.FC = () => {
     let active = true;
     void getSettings().then((settings) => {
       if (!active) return;
-      const companyName = settings.companyName || settings.companyNameAr || 'مارشال لوجستيكس';
-      document.title = `${companyName} | لإدارة الأساطيل والتشغيل`;
+      const companyName = settings.companyName || settings.companyNameAr || 'درة السفير';
+      document.title = `${companyName === 'شركة درة السفير للخدمات اللوجستية' ? 'درة السفير' : companyName} - نظام إدارة العمليات والأسطول | DURRAT AL-SAFEER`;
       const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
       if (favicon) favicon.href = settings.faviconUrl || settings.logoUrl || favicon.dataset.defaultHref || favicon.href;
     });
@@ -381,8 +381,8 @@ export default function App() {
 
     const applySettings = (updates: Partial<CompanyProfileSettings>) => {
       currentSettings = { ...currentSettings, ...updates };
-      const companyName = currentSettings.companyName || currentSettings.companyNameAr || 'مارشال لوجستيكس';
-      document.title = `${companyName} | لإدارة الأساطيل والتشغيل`;
+      const companyName = currentSettings.companyName || currentSettings.companyNameAr || 'درة السفير';
+      document.title = `${companyName === 'شركة درة السفير للخدمات اللوجستية' ? 'درة السفير' : companyName} - نظام إدارة العمليات والأسطول | DURRAT AL-SAFEER`;
 
       const favicon = document.getElementById('app-favicon') as HTMLLinkElement | null;
       const faviconUrl = currentSettings.faviconUrl || currentSettings.logoUrl;

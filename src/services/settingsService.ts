@@ -36,21 +36,21 @@ export interface CompanyProfileSettings {
 }
 
 export const DEFAULT_COMPANY_SETTINGS: CompanyProfileSettings = {
-  companyNameAr: 'شركة مارشال لوجيستيكس',
-  companyNameEn: 'MARSHAL LOGISTIC LLC',
-  crNumber: '7054828277',
-  taxNumber: '310298471200003',
+  companyNameAr: 'شركة درة السفير للخدمات اللوجستية',
+  companyNameEn: 'DURRAT AL-SAFEER',
+  crNumber: '',
+  taxNumber: '',
   city: 'الرياض / Riyadh',
   headquarters: 'طريق الملك فهد، حي العقيق',
   phone: '+966 11 456 7890',
-  email: 'operations@marshal-logistic.sa',
+  email: '',
   docExpiryWarningDays: 30,
   dailyFuelCap: 150,
   maintenanceAlertKm: 5000,
   fuelContractPlatform: 'waee',
   fuelContractPlatformName: 'منصة واعي الذكية (Waee RFID)',
   fuelContractNumber: 'FLT-FUEL-2026/01',
-  fuelContractAccount: 'MARSHAL-WAEE-9021',
+  fuelContractAccount: 'DURRAT-WAEE-9021',
   fuelContractDailyQuota: 50,
   fuelContractWorkDays: 30,
   logoBase64: '',
@@ -59,10 +59,10 @@ export const DEFAULT_COMPANY_SETTINGS: CompanyProfileSettings = {
   stamp: '',
   stampUrl: '',
   faviconUrl: '',
-  stampTextAr: 'مارشال لوجستيكس',
-  stampTextEn: 'MARSHAL LOGISTIC KSA',
+  stampTextAr: 'درة السفير',
+  stampTextEn: 'DURRAT AL-SAFEER',
   stampStatus: 'معتمد رسمياً',
-  systemName: 'منظومة مارشال لوجستيكس السحابية | MARSHAL LOGISTIC ERP',
+  systemName: 'منظومة درة السفير السحابية | DURRAT AL-SAFEER ERP',
 };
 
 const SETTINGS_STORAGE_KEY = 'fleetops_company_settings';
@@ -79,18 +79,49 @@ function cacheSettings(settings: CompanyProfileSettings): void {
   safeLocalStorageSetItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
 }
 
+function normalizeDurratIdentity(settings: Partial<CompanyProfileSettings>): Partial<CompanyProfileSettings> {
+  const normalized = { ...settings };
+  if (!normalized.companyNameAr || /مارشال|marshal/i.test(normalized.companyNameAr)) {
+    normalized.companyNameAr = DEFAULT_COMPANY_SETTINGS.companyNameAr;
+  }
+  if (!normalized.companyNameEn || /marshal/i.test(normalized.companyNameEn)) {
+    normalized.companyNameEn = DEFAULT_COMPANY_SETTINGS.companyNameEn;
+  }
+  if (!normalized.stampTextAr || /مارشال|marshal/i.test(normalized.stampTextAr)) {
+    normalized.stampTextAr = DEFAULT_COMPANY_SETTINGS.stampTextAr;
+  }
+  if (!normalized.stampTextEn || /marshal/i.test(normalized.stampTextEn)) {
+    normalized.stampTextEn = DEFAULT_COMPANY_SETTINGS.stampTextEn;
+  }
+  if (!normalized.systemName || /مارشال|marshal/i.test(normalized.systemName)) {
+    normalized.systemName = DEFAULT_COMPANY_SETTINGS.systemName;
+  }
+  if (normalized.companyName && /مارشال|marshal/i.test(normalized.companyName)) {
+    normalized.companyName = DEFAULT_COMPANY_SETTINGS.companyNameAr;
+  }
+  if (normalized.email && /marshal/i.test(normalized.email)) {
+    normalized.email = DEFAULT_COMPANY_SETTINGS.email;
+  }
+  if (normalized.fuelContractAccount && /marshal/i.test(normalized.fuelContractAccount)) {
+    normalized.fuelContractAccount = DEFAULT_COMPANY_SETTINGS.fuelContractAccount;
+  }
+  if (/7054828277|310298471200003/.test(normalized.crNumber || '')) normalized.crNumber = '';
+  if (/310298471200003/.test(normalized.taxNumber || '')) normalized.taxNumber = '';
+  return normalized;
+}
+
 /**
- * Loads company settings from localStorage with fallback to default Marshal Logistics identity
+ * Loads company settings from localStorage with fallback to default DURRAT AL-SAFEER identity
  */
 export function loadCompanySettings(): CompanyProfileSettings {
-  return { ...DEFAULT_COMPANY_SETTINGS, ...readCachedSettings() };
+  return { ...DEFAULT_COMPANY_SETTINGS, ...normalizeDurratIdentity(readCachedSettings() || {}) };
 }
 
 export async function getSettings(): Promise<CompanyProfileSettings> {
   try {
     const cloudSettings = await getDocument<Partial<CompanyProfileSettings>>(SETTINGS_COLLECTION, SETTINGS_DOCUMENT_ID);
     if (cloudSettings) {
-      const merged = { ...DEFAULT_COMPANY_SETTINGS, ...readCachedSettings(), ...cloudSettings };
+      const merged = { ...DEFAULT_COMPANY_SETTINGS, ...normalizeDurratIdentity(readCachedSettings() || {}), ...normalizeDurratIdentity(cloudSettings) } as CompanyProfileSettings;
       cacheSettings(merged);
       return merged;
     }
@@ -102,10 +133,10 @@ export async function getSettings(): Promise<CompanyProfileSettings> {
 
 export async function saveSettings(updates: Partial<CompanyProfileSettings>): Promise<CompanyProfileSettings> {
   const current = loadCompanySettings();
-  const updated: CompanyProfileSettings = {
+  const updated: CompanyProfileSettings = normalizeDurratIdentity({
     ...current,
     ...updates,
-  };
+  }) as CompanyProfileSettings;
 
   try {
     await createDocument(SETTINGS_COLLECTION, {
