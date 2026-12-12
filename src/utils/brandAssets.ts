@@ -49,10 +49,11 @@ export function getLetterheadArtwork(orientation: 'portrait' | 'landscape' = 'po
   const contact = xml([settings.headquarters, settings.city, settings.phone, settings.email].filter(Boolean).join('  •  '));
   const header = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="744" viewBox="0 0 ${width} 744">
     <rect width="100%" height="100%" fill="white"/>
-    <g transform="translate(130 90) scale(.66)">${MONOGRAM}</g>
-    <text x="${width - 130}" y="220" text-anchor="end" direction="rtl" font-family="Arial, sans-serif" font-size="94" font-weight="bold" fill="#111827">${nameAr}</text>
-    <text x="${width - 130}" y="335" text-anchor="end" font-family="Arial, sans-serif" font-size="75" font-weight="bold" fill="#0F6B26">${nameEn}</text>
-    <text x="${width - 130}" y="440" text-anchor="end" font-family="Arial, sans-serif" font-size="45" fill="#111827">CR: ${cr}   •   VAT: ${vat}</text>
+    <g transform="translate(110 58) scale(.58)">${MONOGRAM}</g>
+    <line x1="${width - 1050}" y1="90" x2="${width - 1050}" y2="530" stroke="#BBF7D0" stroke-width="3"/>
+    <text x="${width - 130}" y="210" text-anchor="end" direction="rtl" font-family="Arial, sans-serif" font-size="68" font-weight="bold" fill="#111827">${nameAr}</text>
+    <text x="${width - 130}" y="330" text-anchor="end" font-family="Arial, sans-serif" font-size="${orientation === 'landscape' ? 58 : 62}" font-weight="bold" fill="#0F6B26">${nameEn}</text>
+    <text x="${width - 130}" y="430" text-anchor="end" font-family="Arial, sans-serif" font-size="38" fill="#111827">CR: ${cr}   •   VAT: ${vat}</text>
     <rect x="100" y="630" width="${width - 200}" height="20" fill="#0F6B26"/><rect x="100" y="664" width="${width - 200}" height="8" fill="#111827"/>
   </svg>`;
   const footer = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="208" viewBox="0 0 ${width} 208">
