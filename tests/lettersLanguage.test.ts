@@ -39,6 +39,7 @@ test('printed letters use their saved language and old records remain Arabic', (
   assert.match(english, /Yours sincerely,/);
   assert.doesNotMatch(english, /السلام عليكم/);
   assert.doesNotMatch(english, /letter-qr|Verification code|data:image\/png;base64/);
+  assert.doesNotMatch(english, /letter-sign \.stamp|<img class="stamp"|الختم الرسمي/);
   const arabic = buildLetterPrintHtml({ ...letter, language: undefined }, null);
   assert.match(arabic, /<html lang="ar" dir="rtl">/);
   assert.match(arabic, /السلام عليكم/);

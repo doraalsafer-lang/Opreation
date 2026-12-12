@@ -22,7 +22,7 @@ import { useAuth } from '../../context/AuthContext';
 import { createDocument, deleteDocument, fetchCollection, fetchDocument, updateDocument } from '../../services/dataService';
 import { getSettings, CompanyProfileSettings } from '../../services/settingsService';
 import { Driver, OfficialLetter, Vehicle } from '../../types';
-import { getCompanyStamp, toAbsoluteUrl } from '../../utils/brandAssets';
+import { toAbsoluteUrl } from '../../utils/brandAssets';
 import { getLetterheadLayersCss, getLetterheadLayersHtml, LETTERHEAD_LAYOUT } from '../../utils/letterhead';
 import { printHtmlViaIframe } from '../../utils/printDocumentHelpers';
 import { getLetterTemplateForLanguage } from './englishLetterTemplates';
@@ -62,11 +62,10 @@ const LETTER_PRINT_CSS = `
   .letter-subject { text-align: center; font-size: 12pt; font-weight: 900; margin: 8px 0; page-break-inside: avoid; }
   .letter-content { text-align: justify; }
   .letter-content hr { border: 0; border-top: 1px solid #94a3b8; margin: 10px 0; }
-  .letter-sign { position: relative; display: flex; justify-content: space-between; align-items: flex-end; height: 32mm; margin-top: 16px; padding: 0 8mm; page-break-inside: avoid; break-inside: avoid; }
+  .letter-sign { position: relative; display: flex; justify-content: flex-end; align-items: flex-end; height: 32mm; margin-top: 16px; padding: 0 8mm; page-break-inside: avoid; break-inside: avoid; }
   .letter-sign .signer { min-width: 56mm; text-align: center; }
   .letter-sign .signer .role { font-weight: 700; margin-bottom: 8mm; }
   .letter-sign .signer .name { border-top: 1px solid #94a3b8; padding-top: 4px; font-weight: 900; }
-  .letter-sign .stamp { width: 28mm; height: 28mm; object-fit: contain; transform: rotate(-6deg); opacity: .92; }
 `;
 
 const CATEGORY_LABELS: Record<OfficialLetter['category'], string> = {
@@ -121,8 +120,6 @@ export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyPr
   const english = letter.language === 'en';
   const { gregorian, hijri } = formatLetterDates((letter.date || letter.createdAt).slice(0, 10), english ? 'en' : 'ar');
   const signerName = escapeHtml(letter.signerName || settings?.ceoName || (english ? settings?.companyNameEn : settings?.companyName) || (english ? 'DURRAT AL-SAFEER' : 'درة السفير'));
-  const stampUrl = getCompanyStamp(settings || undefined);
-  const stamp = letter.hasStamp && stampUrl ? `<img class="stamp" src="${escapeHtml(toAbsoluteUrl(stampUrl))}" alt="الختم الرسمي" />` : '<span></span>';
   const signer = letter.hasSignature
     ? `<div class="signer"><p class="role">${escapeHtml(letter.signerTitle || (english ? 'General Manager' : 'المدير العام'))}</p><p class="name">${signerName}</p></div>`
     : '<span></span>';
@@ -177,7 +174,7 @@ export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyPr
         <div class="letter-content">${sanitizeLetterHtml(letter.contentHtml)}</div>
         <p>${english ? 'Yours sincerely,' : 'وتفضلوا بقبول فائق التحية والتقدير والاحترام،،،'}</p>
       </div>
-      <div class="letter-sign">${stamp}${signer}</div>
+      <div class="letter-sign">${signer}</div>
     </main>
     <footer class="letter-footer">${headerNameAr} &nbsp; • &nbsp; ${headerNameEn}</footer>
   </section>
@@ -225,7 +222,7 @@ export const LetterPreviewModal: React.FC<{ letter: OfficialLetter; onClose: () 
     let active = true;
     void (async () => {
       const settings = await getSettings().catch(() => null);
-      const target = { ...letter, contentHtml: sanitizeLetterHtml(letter.contentHtml || letter.content || ''), hasStamp: Boolean(letter.hasStamp), hasSignature: Boolean(letter.hasSignature) };
+      const target = { ...letter, contentHtml: sanitizeLetterHtml(letter.contentHtml || letter.content || ''), hasStamp: false, hasSignature: Boolean(letter.hasSignature) };
       if (active) setHtml(buildLetterPrintHtml(target, settings));
     })();
     return () => { active = false; };
@@ -261,7 +258,7 @@ function emptyLetter(signerName = '', signerTitle = ''): OfficialLetter {
     subject: '',
     contentHtml: '<p><br></p>',
     category: 'general',
-    hasStamp: true,
+    hasStamp: false,
     hasSignature: true,
     signerName,
     signerTitle,
@@ -441,7 +438,7 @@ export const OfficialLetterStudio: React.FC = () => {
 
   const loadLetter = (letter: OfficialLetter) => {
     const contentHtml = sanitizeLetterHtml(letter.contentHtml || letter.content || '');
-    setLetterData({ ...letter, contentHtml, hasStamp: Boolean(letter.hasStamp), hasSignature: Boolean(letter.hasSignature) });
+    setLetterData({ ...letter, contentHtml, hasStamp: false, hasSignature: Boolean(letter.hasSignature) });
     setEditingSavedLetter(true);
     setHistoryOpen(false);
     if (editorRef.current) editorRef.current.innerHTML = contentHtml;
@@ -502,7 +499,6 @@ export const OfficialLetterStudio: React.FC = () => {
     { label: 'عنوان المنشأة', value: [companySettings?.headquarters, companySettings?.city].filter(Boolean).join('، ') },
   ];
   const canDeleteLetters = ['admin', 'executive', 'general_manager'].includes(currentUser?.role || '');
-  const stampUrl = getCompanyStamp(companySettings || undefined);
   const filteredHistory = letters.filter((letter) => {
     if (historyStatus !== 'all' && letter.status !== historyStatus) return false;
     const haystack = `${letter.referenceNumber} ${letter.title} ${letter.recipient} ${letter.subject}`.toLowerCase();
@@ -654,7 +650,6 @@ export const OfficialLetterStudio: React.FC = () => {
           </div>}
 
           <div className="flex flex-wrap gap-4 border-t border-slate-200 pt-3 text-xs font-semibold text-slate-700">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={letterData.hasStamp} onChange={(event) => updateLetter({ hasStamp: event.target.checked })} />إظهار الختم الرسمي</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={letterData.hasSignature} onChange={(event) => updateLetter({ hasSignature: event.target.checked })} />إظهار التوقيع</label>
           </div>
         </fieldset>
@@ -689,10 +684,7 @@ export const OfficialLetterStudio: React.FC = () => {
               </div>
 
               <footer className="mt-5">
-                <div className="relative flex h-28 items-end justify-between gap-6 px-5 pb-2">
-                  <div className="relative min-h-32 min-w-40 text-center">
-                    {letterData.hasStamp && stampUrl && <img src={stampUrl} alt="الختم الرسمي" className="pointer-events-none absolute -left-4 -top-6 h-24 w-24 -rotate-6 object-contain opacity-90" />}
-                  </div>
+                <div className="relative flex h-28 items-end justify-end gap-6 px-5 pb-2">
                   {letterData.hasSignature && <div className="relative z-10 min-w-48 text-center">
                     <p className="mb-5 text-sm font-bold">{letterData.signerTitle || (english ? 'General Manager' : 'المدير العام')}</p>
                     <p className="border-t border-slate-400 pt-2 text-sm font-black">{letterData.signerName || companySettings?.ceoName || (english ? companySettings?.companyNameEn : companySettings?.companyName) || (english ? 'DURRAT AL-SAFEER' : 'درة السفير')}</p>
