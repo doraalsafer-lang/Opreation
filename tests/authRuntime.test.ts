@@ -88,4 +88,15 @@ test('fresh D1 login and collection reads initialize users and core tables safel
   });
   assert.equal(tasks.status, 200);
   assert.deepEqual(await tasks.json(), []);
+
+  for (const collection of ['audit_logs', 'documents']) {
+    const response = await onRequestGet({
+      request: new Request(`https://example.test/api/${collection}`, {
+        headers: { Authorization: `Bearer ${loginBody.token}` },
+      }),
+      env,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), []);
+  }
 });

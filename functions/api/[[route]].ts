@@ -220,13 +220,43 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
     )`).run();
   }
   const coreTableDefinitions: Record<string, string> = {
-    vehicles: 'CREATE TABLE IF NOT EXISTS vehicles (id TEXT PRIMARY KEY, plateNumber TEXT, name TEXT, status TEXT DEFAULT \'active\', createdAt TEXT, updatedAt TEXT)',
-    drivers: 'CREATE TABLE IF NOT EXISTS drivers (id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, phone TEXT, status TEXT DEFAULT \'active\', createdAt TEXT, updatedAt TEXT)',
+    vehicles: `CREATE TABLE IF NOT EXISTS vehicles (
+      id TEXT PRIMARY KEY, plateNumber TEXT, make TEXT, model TEXT, year INTEGER, color TEXT, vin TEXT,
+      vehicleType TEXT, photoUrl TEXT, frontPhotoUrl TEXT, rearPhotoUrl TEXT, sidePhotoUrl TEXT,
+      istemaraDocUrl TEXT, insuranceDocUrl TEXT, mvpiDocUrl TEXT, operationCardDocUrl TEXT,
+      purchaseDate TEXT, operationStartDate TEXT, status TEXT DEFAULT 'active',
+      currentDriverId TEXT, assignedDriverId TEXT, currentDriver TEXT, currentMileage REAL,
+      lastFuelDate TEXT, nextOilChangeMileage REAL, shiftModeEnabled INTEGER,
+      dayShiftStartTime TEXT, currentShiftId TEXT, dayDriverId TEXT, nightDriverId TEXT, branchId TEXT,
+      insuranceCompany TEXT, insuranceExpiryDate TEXT, istemaraExpiryDate TEXT, currentOdometer REAL,
+      fuelType TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
+    drivers: `CREATE TABLE IF NOT EXISTS drivers (
+      id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, phone TEXT, nationality TEXT, birthDate TEXT,
+      iqamaExpiryDate TEXT, licenseNumber TEXT, licenseType TEXT, licenseExpiryDate TEXT, address TEXT,
+      photoUrl TEXT, avatar TEXT, iqamaDocUrl TEXT, licenseDocUrl TEXT, medicalDocUrl TEXT,
+      contractDocUrl TEXT, driverCardDocUrl TEXT, operationCardDocUrl TEXT, customDocs TEXT,
+      platformId TEXT, branchId TEXT, supervisorId TEXT, assignedVehicleId TEXT, vehiclePlate TEXT,
+      dutyStatus TEXT, status TEXT DEFAULT 'active', employmentType TEXT, primaryPlatform TEXT,
+      autoGenerateFreelanceAccounts INTEGER, rentedAccountId TEXT, rentedAccountCode TEXT,
+      supervisorPackageId TEXT, startDate TEXT, endDate TEXT, rating REAL, totalDeliveries INTEGER,
+      basicSalary REAL, orderCommissionRate REAL, notes TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
     tasks: 'CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, title TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
     maintenance_records: 'CREATE TABLE IF NOT EXISTS maintenance_records (id TEXT PRIMARY KEY, vehicleId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
     attendance: 'CREATE TABLE IF NOT EXISTS attendance (id TEXT PRIMARY KEY, driverId TEXT, date TEXT, status TEXT, createdAt TEXT, updatedAt TEXT)',
     leaves: 'CREATE TABLE IF NOT EXISTS leaves (id TEXT PRIMARY KEY, driverId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
-    audit_logs: 'CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY, userId TEXT, action TEXT, details TEXT, createdAt TEXT)',
+    audit_logs: `CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY, userId TEXT, userName TEXT, userRole TEXT, action TEXT,
+      entityType TEXT, recordId TEXT, details TEXT, timestamp TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
+    documents: `CREATE TABLE IF NOT EXISTS documents (
+      id TEXT PRIMARY KEY, title TEXT, docType TEXT, documentType TEXT, ownerType TEXT, ownerId TEXT,
+      entityId TEXT, entityType TEXT, category TEXT, referenceNumber TEXT, fileUrl TEXT, fileName TEXT,
+      fileType TEXT, uploadedAt TEXT, uploadedById TEXT, department TEXT, platformRevenueId TEXT,
+      platformName TEXT, amount REAL, issueDate TEXT, expiryDate TEXT, status TEXT, metadata TEXT,
+      notes TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
   };
   if (coreTableDefinitions[table] && !(await getTableColumns(db, table)).size) {
     await db.prepare(coreTableDefinitions[table]).run();
