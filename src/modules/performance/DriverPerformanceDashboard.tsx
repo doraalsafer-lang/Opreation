@@ -75,6 +75,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [archiveDraft, setArchiveDraft] = useState<DriverPerformanceArchiveInput | null>(null);
   const [archiveError, setArchiveError] = useState('');
   const [recordLimit, setRecordLimit] = useState(25);
+  const [viewMode, setViewMode] = useState<'manual' | '3pl'>('manual');
   const sequence = useRef(0);
 
   const canWrite = canAccess(['general_manager', 'operations_manager', 'supervisor']);
@@ -443,15 +444,25 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900"><BarChart3 className="h-6 w-6 text-emerald-700" />
             {tx('لوحة أداء المناديب والتشغيل', 'Driver & operations performance')}
           </h2>
+          <div className="mt-3 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <button type="button" onClick={() => setViewMode('manual')}
+              className={`rounded-lg px-3 py-2 text-xs font-bold ${viewMode === 'manual' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}>
+              {tx('سجلات لوحة الأداء', 'Internal performance')}
+            </button>
+            <button type="button" onClick={() => setViewMode('3pl')}
+              className={`rounded-lg px-3 py-2 text-xs font-bold ${viewMode === '3pl' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}>
+              {tx('تقارير 3PL', '3PL reports')}
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => { setLoading(true); void refresh(); }} disabled={busy}>
             <RefreshCw className="h-4 w-4" />{tx('تحديث', 'Refresh')}
           </button>
-          <button type="button" className={buttonClass} disabled={!ready || busy} onClick={() => { setActionError(''); setConfigOpen(true); }}>
+          {viewMode === 'manual' && <button type="button" className={buttonClass} disabled={!ready || busy} onClick={() => { setActionError(''); setConfigOpen(true); }}>
             <Settings2 className="h-4 w-4" />{canConfigure ? tx('معايير التقييم', 'Scoring settings') : tx('عرض معايير التقييم', 'View scoring settings')}
-          </button>
-          {canWrite && <>
+          </button>}
+          {viewMode === 'manual' && canWrite && <>
             <button type="button" className={buttonClass} disabled={!ready || busy} onClick={downloadTemplate}>
               <Download className="h-4 w-4" />{tx('تحميل قالب CSV', 'Download CSV template')}
             </button>
@@ -464,6 +475,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           </>}
         </div>
       </div>
+      {viewMode === 'manual' && <>
       <details className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
         <summary className="cursor-pointer font-bold text-slate-700">{tx('مصدر بيانات الأداء', 'Performance data source')}</summary>
         <p className="mt-2">{tx('تأتي المؤشرات من السجلات المدخلة أو المستوردة في هذه اللوحة فقط؛ لا تُجمع تلقائياً من الحضور أو المسافات أو المخالفات المرورية.',
@@ -671,7 +683,8 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           </div>
         </>}
       </>}
-      <ThreePlPerformancePanel periodStart={periodStart} periodEnd={periodEnd} />
+      </>}
+      {viewMode === '3pl' && <ThreePlPerformancePanel periodStart={periodStart} periodEnd={periodEnd} />}
       <PerformanceEntryModal isOpen={entryOpen} editing={editing} drivers={drivers} platforms={platforms} contracts={contracts}
         records={records} initialStart={periodStart} initialEnd={periodEnd}
         initialPlatformId={platformFilter.startsWith('platform:') ? platformFilter.slice('platform:'.length) : ''}
