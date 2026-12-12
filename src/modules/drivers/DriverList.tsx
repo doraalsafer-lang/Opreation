@@ -219,6 +219,12 @@ export const DriverList: React.FC = () => {
       render: (drv) => <span className="font-mono text-slate-700">{drv.iqamaNumber}</span>,
     },
     {
+      header: 'Rider Id',
+      accessor: 'riderId',
+      sortable: true,
+      render: (drv) => <span className="font-mono text-slate-700">{drv.riderId || '—'}</span>,
+    },
+    {
       header: language === 'ar' ? 'الجنسية' : 'Nationality',
       accessor: 'nationality',
       render: (drv) => <span className="text-slate-600">{drv.nationality}</span>,
@@ -507,6 +513,7 @@ export const DriverList: React.FC = () => {
         searchFilter={(item, query) =>
           item.fullName.toLowerCase().includes(query) ||
           item.iqamaNumber.includes(query) ||
+          (item.riderId || '').toLowerCase().includes(query) ||
           item.phone.includes(query)
         }
         filterOptions={[

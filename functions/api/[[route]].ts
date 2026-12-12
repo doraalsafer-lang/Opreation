@@ -73,6 +73,9 @@ const TABLE_ALIASES: Record<string, string> = {
   driver_performance_records: 'driver_performance_records',
   driver_performance_settings: 'driver_performance_settings',
   driver_performance_reports: 'driver_performance_reports',
+  rider_performance_reports_3pl: 'rider_performance_reports_3pl',
+  delivery_quality_reports_3pl: 'delivery_quality_reports_3pl',
+  rider_distance_reports_3pl: 'rider_distance_reports_3pl',
   rented_accounts: 'rented_accounts',
   freelancer_rentals: 'freelancer_rentals',
   supervisor_account_packages: 'supervisor_account_packages',
@@ -233,7 +236,7 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       fuelType TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
     )`,
     drivers: `CREATE TABLE IF NOT EXISTS drivers (
-      id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, phone TEXT, nationality TEXT, birthDate TEXT,
+      id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, riderId TEXT, phone TEXT, nationality TEXT, birthDate TEXT,
       iqamaExpiryDate TEXT, licenseNumber TEXT, licenseType TEXT, licenseExpiryDate TEXT, address TEXT,
       photoUrl TEXT, avatar TEXT, iqamaDocUrl TEXT, licenseDocUrl TEXT, medicalDocUrl TEXT,
       contractDocUrl TEXT, driverCardDocUrl TEXT, operationCardDocUrl TEXT, customDocs TEXT,
@@ -263,9 +266,90 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       platformName TEXT, amount REAL, issueDate TEXT, expiryDate TEXT, status TEXT, metadata TEXT,
       notes TEXT, createdAt TEXT, updatedAt TEXT
     )`,
+    rider_performance_reports_3pl: `CREATE TABLE IF NOT EXISTS rider_performance_reports_3pl (
+      id TEXT PRIMARY KEY, driverId TEXT, riderId TEXT, driverName TEXT, cityName TEXT, contractName TEXT,
+      vehicleName TEXT, batchNumber TEXT, tgaStatus TEXT, errorCodes TEXT, periodType TEXT,
+      periodStart TEXT, periodEnd TEXT, shiftsCount REAL, workingDays REAL, plannedWorkingHours REAL,
+      actualWorkingHours REAL, avgWorkingHoursPerDay REAL, attendanceRate REAL, breakHours REAL,
+      lostHours REAL, acceptanceRate REAL, contactRate REAL, noShows REAL, noShowRate REAL,
+      notifiedDeliveries REAL, completedDeliveries REAL, acceptedDeliveries REAL, stackedDeliveries REAL,
+      declinedDeliveries REAL, cancelledDeliveries REAL, deductionDeliveries REAL,
+      notAcceptedDeliveries REAL, manualUndispatched REAL, chatResponseRate REAL,
+      importId TEXT, createdById TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
+    delivery_quality_reports_3pl: `CREATE TABLE IF NOT EXISTS delivery_quality_reports_3pl (
+      id TEXT PRIMARY KEY, driverId TEXT, riderId TEXT, driverName TEXT, periodType TEXT,
+      periodStart TEXT, periodEnd TEXT, monthLabel TEXT, cityName TEXT, contractName TEXT, vehicleType TEXT,
+      totalVerificationRequests REAL, successfulVerificationRequests REAL, verificationSuccessRate REAL,
+      grossOrders REAL, completedOrders REAL, completedOrdersInTime REAL, failedOrdersByRider REAL,
+      onTimeDeliveryScore REAL, failRateScore REAL, finalDeliveryQualityScore REAL, segment TEXT,
+      importId TEXT, createdById TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
+    rider_distance_reports_3pl: `CREATE TABLE IF NOT EXISTS rider_distance_reports_3pl (
+      id TEXT PRIMARY KEY, driverId TEXT, riderId TEXT, driverName TEXT, recordDate TEXT,
+      periodType TEXT, periodStart TEXT, periodEnd TEXT, cityName TEXT, contractName TEXT, totalKm REAL, payableKm REAL,
+      avgKm REAL, completedDeliveries REAL, importId TEXT, createdById TEXT,
+      createdAt TEXT, updatedAt TEXT
+    )`,
   };
   if (coreTableDefinitions[table] && !(await getTableColumns(db, table)).size) {
     await db.prepare(coreTableDefinitions[table]).run();
+  }
+  if (table === 'rider_performance_reports_3pl') {
+    const columns = await getTableColumns(db, table);
+    if (columns.size) {
+      const required: Record<string, string> = {
+        driverId: 'TEXT', riderId: 'TEXT', driverName: 'TEXT', cityName: 'TEXT', contractName: 'TEXT',
+        vehicleName: 'TEXT', batchNumber: 'TEXT', tgaStatus: 'TEXT', errorCodes: 'TEXT',
+        periodType: 'TEXT', periodStart: 'TEXT', periodEnd: 'TEXT', importId: 'TEXT', createdById: 'TEXT',
+        createdAt: 'TEXT', updatedAt: 'TEXT',
+      };
+      for (const [column, type] of Object.entries(required)) {
+        if (!columns.has(column)) await db.prepare(`ALTER TABLE rider_performance_reports_3pl ADD COLUMN "${column}" ${type}`).run();
+      }
+    }
+    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS uq_rider_performance_period_contract ON rider_performance_reports_3pl(riderId, periodStart, periodEnd, contractName)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_rider_performance_driver_period ON rider_performance_reports_3pl(driverId, periodStart, periodEnd)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_rider_performance_rider_period ON rider_performance_reports_3pl(riderId, periodStart, periodEnd)').run();
+  }
+  if (table === 'delivery_quality_reports_3pl') {
+    const columns = await getTableColumns(db, table);
+    if (columns.size) {
+      const required: Record<string, string> = {
+        driverId: 'TEXT', riderId: 'TEXT', driverName: 'TEXT', periodType: 'TEXT', periodStart: 'TEXT',
+        periodEnd: 'TEXT', monthLabel: 'TEXT', cityName: 'TEXT', contractName: 'TEXT', vehicleType: 'TEXT',
+        totalVerificationRequests: 'REAL', successfulVerificationRequests: 'REAL',
+        verificationSuccessRate: 'REAL', grossOrders: 'REAL', completedOrders: 'REAL',
+        completedOrdersInTime: 'REAL', failedOrdersByRider: 'REAL', onTimeDeliveryScore: 'REAL',
+        failRateScore: 'REAL', finalDeliveryQualityScore: 'REAL', segment: 'TEXT',
+        importId: 'TEXT', createdById: 'TEXT', createdAt: 'TEXT', updatedAt: 'TEXT',
+      };
+      for (const [column, type] of Object.entries(required)) {
+        if (!columns.has(column)) await db.prepare(`ALTER TABLE delivery_quality_reports_3pl ADD COLUMN "${column}" ${type}`).run();
+      }
+    }
+    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS uq_delivery_quality_period_contract ON delivery_quality_reports_3pl(riderId, periodStart, periodEnd, contractName)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_delivery_quality_driver_period ON delivery_quality_reports_3pl(driverId, periodStart, periodEnd)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_delivery_quality_rider_period ON delivery_quality_reports_3pl(riderId, periodStart, periodEnd)').run();
+  }
+  if (table === 'rider_distance_reports_3pl') {
+    const columns = await getTableColumns(db, table);
+    if (columns.size) {
+      const required: Record<string, string> = {
+        driverId: 'TEXT', riderId: 'TEXT', driverName: 'TEXT', recordDate: 'TEXT',
+        periodType: 'TEXT', periodStart: 'TEXT', periodEnd: 'TEXT', cityName: 'TEXT',
+        contractName: 'TEXT', totalKm: 'REAL', payableKm: 'REAL', avgKm: 'REAL',
+        completedDeliveries: 'REAL', importId: 'TEXT', createdById: 'TEXT',
+        createdAt: 'TEXT', updatedAt: 'TEXT',
+      };
+      for (const [column, type] of Object.entries(required)) {
+        if (!columns.has(column)) await db.prepare(`ALTER TABLE rider_distance_reports_3pl ADD COLUMN "${column}" ${type}`).run();
+      }
+    }
+    await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS uq_rider_distance_date_contract ON rider_distance_reports_3pl(riderId, recordDate, contractName)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_rider_distance_driver_period ON rider_distance_reports_3pl(driverId, periodStart, periodEnd)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_rider_distance_rider_period ON rider_distance_reports_3pl(riderId, periodStart, periodEnd)').run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_rider_distance_rider_date ON rider_distance_reports_3pl(riderId, recordDate)').run();
   }
   if (table === 'recycle_bin') await ensureRecycleBinSchema(db);
   if (table === 'fuel_records') {
@@ -335,6 +419,15 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
   }
   if (table === 'drivers') {
     const columns = await getTableColumns(db, 'drivers');
+    if (columns.size > 0 && !columns.has('riderId')) {
+      try {
+        await db.prepare('ALTER TABLE drivers ADD COLUMN "riderId" TEXT').run();
+      } catch (error) {
+        // riderId is an optional 3PL identifier; keep the core driver migration usable
+        // if an older or test D1 connection rejects this column alteration.
+        void error;
+      }
+    }
     if (columns.size > 0 && !columns.has('employmentType')) {
       try {
         await db.prepare('ALTER TABLE drivers ADD COLUMN "employmentType" TEXT').run();
@@ -1715,6 +1808,38 @@ export async function onRequestPost(context: any): Promise<Response> {
       if ((result.meta?.changes || 0) === 0) {
         return jsonResponse({ error: 'لا يمكن إضافة مخالفة غير مسددة لشهر تم صرف مسيره. تجب المعالجة المالية يدوياً.' }, 409);
       }
+    } else if (['rider_performance_reports_3pl', 'delivery_quality_reports_3pl', 'rider_distance_reports_3pl'].includes(realTable)) {
+      if (typeof body.riderId !== 'string' || !body.riderId.trim()) {
+        return jsonResponse({ error: 'معرّف Rider Id مطلوب لحفظ تقرير 3PL' }, 400);
+      }
+      body.riderId = body.riderId.trim();
+      body.contractName = typeof body.contractName === 'string' ? body.contractName.trim() : '';
+      if (realTable === 'rider_distance_reports_3pl') {
+        if (typeof body.recordDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.recordDate)) {
+          return jsonResponse({ error: 'تاريخ سجل المسافة غير صالح' }, 400);
+        }
+        body.periodType = ['daily', 'weekly', 'monthly', 'custom'].includes(String(body.periodType))
+          ? body.periodType : 'daily';
+        body.periodStart = typeof body.periodStart === 'string' && body.periodStart ? body.periodStart : body.recordDate;
+        body.periodEnd = typeof body.periodEnd === 'string' && body.periodEnd ? body.periodEnd : body.recordDate;
+      } else {
+        if (typeof body.periodStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.periodStart) ||
+            typeof body.periodEnd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.periodEnd) ||
+            body.periodStart > body.periodEnd) {
+          return jsonResponse({ error: 'فترة التقرير غير صالحة؛ أدخل من تاريخ وإلى تاريخ' }, 400);
+        }
+        body.periodType = ['daily', 'weekly', 'monthly', 'custom'].includes(String(body.periodType))
+          ? body.periodType : (body.periodStart === body.periodEnd ? 'daily' : 'custom');
+      }
+      const conflictTarget = realTable === 'rider_distance_reports_3pl'
+        ? 'riderId, recordDate, contractName'
+        : 'riderId, periodStart, periodEnd, contractName';
+      const updateKeys = keys.filter((key) => key !== 'id');
+      const updateClause = updateKeys.map((key) => `"${key}" = excluded."${key}"`).join(', ');
+      await db.prepare(
+        `INSERT INTO ${realTable} (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${placeholders})
+         ON CONFLICT(${conflictTarget}) DO UPDATE SET ${updateClause}`
+      ).bind(...values).run();
     } else {
       await db.prepare(
         `INSERT INTO ${realTable} (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${placeholders})`

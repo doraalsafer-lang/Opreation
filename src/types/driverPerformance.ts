@@ -67,10 +67,84 @@ export interface PerformanceDriver {
   id: string;
   fullName: string;
   iqamaNumber?: string;
+  riderId?: string;
+  rentedAccountCode?: string;
   status?: string;
   platformId?: string;
   photoUrl?: string;
   avatar?: string;
+}
+
+export type ThreePlReportType = 'rider' | 'quality' | 'distance';
+export type ThreePlPeriodType = 'daily' | 'weekly' | 'monthly' | 'custom';
+
+export interface ThreePlBaseRecord {
+  id: string;
+  riderId: string;
+  driverId?: string;
+  driverName: string;
+  periodType: ThreePlPeriodType;
+  periodStart: string;
+  periodEnd: string;
+  cityName?: string;
+  contractName?: string;
+  importId: string | null;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RiderPerformance3plRecord extends ThreePlBaseRecord {
+  vehicleName: string;
+  batchNumber: string;
+  tgaStatus: string;
+  errorCodes: string;
+  shiftsCount: number;
+  workingDays: number;
+  plannedWorkingHours: number;
+  actualWorkingHours: number;
+  avgWorkingHoursPerDay: number;
+  attendanceRate: number;
+  breakHours: number;
+  lostHours: number;
+  acceptanceRate: number;
+  contactRate: number;
+  noShows: number;
+  noShowRate: number;
+  notifiedDeliveries: number;
+  completedDeliveries: number;
+  acceptedDeliveries: number;
+  stackedDeliveries: number;
+  declinedDeliveries: number;
+  cancelledDeliveries: number;
+  deductionDeliveries: number;
+  notAcceptedDeliveries: number;
+  manualUndispatched: number;
+  chatResponseRate: number;
+}
+
+export interface DeliveryQuality3plRecord extends ThreePlBaseRecord {
+  monthLabel: string;
+  vehicleType: string;
+  totalVerificationRequests: number;
+  successfulVerificationRequests: number;
+  verificationSuccessRate: number;
+  grossOrders: number;
+  completedOrders: number;
+  completedOrdersInTime: number;
+  failedOrdersByRider: number;
+  onTimeDeliveryScore: number;
+  failRateScore: number;
+  finalDeliveryQualityScore: number;
+  segment: 'A' | 'B' | 'C' | 'D' | 'E';
+}
+
+export interface RiderDistance3plRecord extends ThreePlBaseRecord {
+  recordDate: string;
+  totalKm: number;
+  payableKm: number;
+  avgKm: number;
+  completedDeliveries: number;
 }
 
 export interface PerformanceDashboardFocus {

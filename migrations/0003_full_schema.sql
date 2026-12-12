@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS branches (
 );
 
 CREATE TABLE IF NOT EXISTS drivers (
-  id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, phone TEXT, nationality TEXT, birthDate TEXT,
+  id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, riderId TEXT, phone TEXT, nationality TEXT, birthDate TEXT,
   iqamaExpiryDate TEXT, licenseNumber TEXT, licenseType TEXT, licenseExpiryDate TEXT, address TEXT,
   photoUrl TEXT, avatar TEXT, iqamaDocUrl TEXT, licenseDocUrl TEXT, medicalDocUrl TEXT,
   contractDocUrl TEXT, driverCardDocUrl TEXT, operationCardDocUrl TEXT, customDocs TEXT,

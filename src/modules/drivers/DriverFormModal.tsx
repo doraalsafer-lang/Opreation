@@ -47,6 +47,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
   const [fullName, setFullName] = useState('');
   const [iqamaNumber, setIqamaNumber] = useState('');
   const [phone, setPhone] = useState('');
+  const [riderId, setRiderId] = useState('');
   const [nationality, setNationality] = useState('سعودي');
   const [birthDate, setBirthDate] = useState('1995-01-01');
   const [iqamaExpiryDate, setIqamaExpiryDate] = useState('');
@@ -98,6 +99,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
       setFullName(initialData.fullName || '');
       setIqamaNumber(initialData.iqamaNumber || '');
       setPhone(initialData.phone || '');
+      setRiderId(initialData.riderId || '');
       setNationality(initialData.nationality || 'سعودي');
       setBirthDate(initialData.birthDate || '1995-01-01');
       setIqamaExpiryDate(initialData.iqamaExpiryDate || '');
@@ -132,6 +134,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
       setFullName('');
       setIqamaNumber('');
       setPhone('+966 5');
+      setRiderId('');
       setNationality('سعودي');
       setBirthDate('1995-01-01');
       setIqamaExpiryDate('2027-06-30');
@@ -165,6 +168,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
       fullName,
       iqamaNumber,
       phone,
+      riderId: riderId.trim(),
       nationality,
       birthDate,
       iqamaExpiryDate,
@@ -292,6 +296,16 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+966 5X XXX XXXX"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white outline-hidden"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">معرّف الراكب 3PL / Rider Id</label>
+                <input
+                  type="text"
+                  value={riderId}
+                  onChange={(e) => setRiderId(e.target.value)}
+                  placeholder="Rider Id كما يظهر في CSV"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white outline-hidden"
                 />
               </div>

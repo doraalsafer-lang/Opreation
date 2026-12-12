@@ -50,11 +50,14 @@ export interface OfficialLetter {
 
 export type DriverStatus = 'active' | 'inactive' | 'suspended' | 'vacation' | 'sick_leave' | 'terminated';
 export type DriverEmploymentType = 'on_sponsorship' | 'freelancer_rented' | 'supervisor_subrent';
+export type ThreePlReportType = 'rider' | 'quality' | 'distance';
+export type ThreePlPeriodType = 'daily' | 'weekly' | 'monthly' | 'custom';
 
 export interface Driver {
   id: string;
   fullName: string;
   iqamaNumber: string;
+  riderId?: string;
   phone: string;
   nationality: string;
   birthDate?: string;
