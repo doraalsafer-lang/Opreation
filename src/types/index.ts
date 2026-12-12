@@ -241,6 +241,16 @@ export interface FuelRecord {
   date: string; // YYYY-MM-DD HH:mm
   periodStart?: string | null;
   periodEnd?: string | null;
+  periodType?: 'daily' | 'weekly' | 'monthly' | 'custom';
+  providerName?: string;
+  customerAccount?: string;
+  serviceType?: string;
+  referenceName?: string;
+  amountBeforeVat?: number;
+  vatAmount?: number;
+  totalWithVat?: number;
+  importBatchId?: string;
+  importFileName?: string;
   historicalRecorded?: boolean | number;
   historicalCardId?: string | null;
   driverId: string; // المندوب المستلم للحصة

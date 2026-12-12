@@ -402,6 +402,16 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       approvedAt: 'TEXT',
       periodStart: 'TEXT',
       periodEnd: 'TEXT',
+      periodType: 'TEXT',
+      providerName: "TEXT DEFAULT 'الدريس'",
+      customerAccount: 'TEXT',
+      serviceType: 'TEXT',
+      referenceName: 'TEXT',
+      amountBeforeVat: 'REAL',
+      vatAmount: 'REAL',
+      totalWithVat: 'REAL',
+      importBatchId: 'TEXT',
+      importFileName: 'TEXT',
       historicalCardId: 'TEXT',
       historicalRecorded: 'INTEGER NOT NULL DEFAULT 0',
       fuelRevision: 'INTEGER NOT NULL DEFAULT 0',
@@ -447,6 +457,11 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
     if (Object.keys(required).some((column) => !actual.has(column))) {
       throw new Error('تعذر تهيئة حقول اعتماد سجل الوقود');
     }
+    await db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS uq_aldrees_fuel_report_row
+      ON fuel_records(vehiclePlate, periodStart, periodEnd, fuelType, serviceType)
+      WHERE providerName = 'الدريس' AND importBatchId IS NOT NULL AND vehiclePlate IS NOT NULL
+        AND periodStart IS NOT NULL AND periodEnd IS NOT NULL`).run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_fuel_records_import_batch ON fuel_records(importBatchId)').run();
     return;
   }
   if (table === 'users') {
@@ -1754,7 +1769,9 @@ export async function onRequestPost(context: any): Promise<Response> {
         }
         await renewFuelChipForCurrentCycle(db, String(body.chipId));
       }
-      body.totalAmount = Number(body.totalCost);
+      body.totalAmount = body.importBatchId && Number.isFinite(Number(body.totalWithVat))
+        ? Number(body.totalWithVat)
+        : Number(body.totalCost);
       ['approvedById', 'approvedByName', 'approvedByRole', 'approvedAt'].forEach((field) => delete body[field]);
     }
     if (realTable === 'driver_payrolls') delete body.advanceAllocationsRecorded;
@@ -1803,7 +1820,16 @@ export async function onRequestPost(context: any): Promise<Response> {
     const placeholders = keys.map(() => '?').join(', ');
     const values = keys.map((key) => safeData[key]);
 
-    if (realTable === 'freelancer_rentals') {
+    if (realTable === 'fuel_records' && body.providerName === 'الدريس' && body.importBatchId) {
+      const updateKeys = keys.filter((key) => key !== 'id');
+      await db.prepare(
+        `INSERT INTO fuel_records (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${placeholders})
+         ON CONFLICT(vehiclePlate, periodStart, periodEnd, fuelType, serviceType)
+         WHERE providerName = 'الدريس' AND importBatchId IS NOT NULL
+           AND vehiclePlate IS NOT NULL AND periodStart IS NOT NULL AND periodEnd IS NOT NULL
+         DO UPDATE SET ${updateKeys.map((key) => `"${key}" = excluded."${key}"`).join(', ')}`
+      ).bind(...values).run();
+    } else if (realTable === 'freelancer_rentals') {
       const initialPaid = toHalalas(body.totalPaid);
       if (initialPaid && initialPaid > 0) {
         const details = `دفعة أولى للإيجار ${(initialPaid / 100).toFixed(2)} ر.س للعقد ${String(body.rentalNumber || id)}`;

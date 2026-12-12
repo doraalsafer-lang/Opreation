@@ -36,8 +36,8 @@ const DriverList = React.lazy(() =>
 const VehicleList = React.lazy(() =>
   import('./modules/vehicles/VehicleList').then((module) => ({ default: module.VehicleList }))
 );
-const FuelManagement = React.lazy(() =>
-  import('./modules/fuel/FuelManagement').then((module) => ({ default: module.FuelManagement }))
+const FuelOperationsWorkspace = React.lazy(() =>
+  import('./modules/fuel/FuelOperationsWorkspace').then((module) => ({ default: module.FuelOperationsWorkspace }))
 );
 const MaintenanceManagement = React.lazy(() =>
   import('./modules/maintenance/MaintenanceManagement').then((module) => ({ default: module.MaintenanceManagement }))
@@ -233,7 +233,7 @@ const MainLayout: React.FC = () => {
         return <VehicleList />;
 
       case 'fuel':
-        return <FuelManagement />;
+        return <FuelOperationsWorkspace />;
 
       case 'maintenance':
         return <MaintenanceManagement />;
