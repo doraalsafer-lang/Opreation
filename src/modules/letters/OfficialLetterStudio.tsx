@@ -126,8 +126,11 @@ export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyPr
   const signer = letter.hasSignature
     ? `<div class="signer"><p class="role">${escapeHtml(letter.signerTitle || (english ? 'General Manager' : 'المدير العام'))}</p><p class="name">${signerName}</p></div>`
     : '<span></span>';
-  const headerUrl = escapeHtml(toAbsoluteUrl('/brand/letterhead-header.png'));
-  const footerUrl = escapeHtml(toAbsoluteUrl('/brand/letterhead-footer.png'));
+  const logoUrl = escapeHtml(toAbsoluteUrl('/brand/durrat-al-safeer-logo.svg'));
+  const headerNameAr = escapeHtml(settings?.companyNameAr || 'شركة درة السفير للخدمات اللوجستية');
+  const headerNameEn = escapeHtml(settings?.companyNameEn || 'DURRAT AL-SAFEER');
+  const headerCr = escapeHtml(settings?.crNumber || '—');
+  const headerVat = escapeHtml(settings?.taxNumber || '—');
   const title = escapeHtml(`${letter.title || (english ? 'Official letter' : 'خطاب رسمي')} - ${letter.referenceNumber}`);
   return `<!doctype html>
 <html lang="${english ? 'en' : 'ar'}" dir="${english ? 'ltr' : 'rtl'}">
@@ -140,15 +143,28 @@ export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyPr
     html, body { width:210mm; margin:0; padding:0; background:#fff; color:#0f172a; font-family:'Cairo','Segoe UI',Tahoma,sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     body { direction:${english ? 'ltr' : 'rtl'}; }
     .letter-page { position:relative; width:210mm; height:297mm; overflow:hidden; background:#fff; box-sizing:border-box; }
-    .letter-header { position:absolute; top:0; left:0; width:210mm; height:63mm; object-fit:fill; z-index:2; }
-    .letter-footer { position:absolute; bottom:0; left:0; width:210mm; height:17.6mm; object-fit:fill; z-index:2; }
+    .letter-header { position:absolute; top:0; left:0; width:210mm; height:63mm; z-index:2; background:#fff; }
+    .letter-logo { position:absolute; left:14mm; top:8mm; width:42mm; height:42mm; object-fit:contain; }
+    .letter-divider { position:absolute; left:62mm; top:10mm; bottom:8mm; width:1px; background:#d1fae5; }
+    .letter-company-ar { position:absolute; right:14mm; top:10mm; left:70mm; text-align:right; font-size:23pt; line-height:1.15; font-weight:900; color:#111827; white-space:nowrap; }
+    .letter-company-en { position:absolute; right:14mm; top:27mm; left:70mm; text-align:right; font-size:19pt; line-height:1.1; font-weight:900; color:#0f6b26; white-space:nowrap; }
+    .letter-ids { position:absolute; right:14mm; top:40mm; left:70mm; text-align:right; font-size:10pt; line-height:1.2; font-weight:700; color:#111827; direction:ltr; }
+    .letter-header-line { position:absolute; left:10mm; right:10mm; bottom:5mm; height:2.2mm; background:#0f6b26; box-shadow:0 2.5mm 0 #111827; }
+    .letter-footer { position:absolute; bottom:0; left:0; width:210mm; height:17.6mm; z-index:2; background:#fff; border-top:2mm solid #0f6b26; text-align:center; padding-top:3mm; box-sizing:border-box; font-size:8pt; font-weight:700; color:#111827; }
     .letter-body { position:absolute; z-index:3; top:68mm; left:14mm; right:14mm; bottom:21mm; font-size:11pt; line-height:1.55; }
     ${LETTER_PRINT_CSS}
   </style>
 </head>
 <body>
   <section class="letter-page">
-    <img class="letter-header" src="${headerUrl}" alt="ترويسة درة السفير">
+    <header class="letter-header">
+      <img class="letter-logo" src="${logoUrl}" alt="درة السفير">
+      <span class="letter-divider"></span>
+      <div class="letter-company-ar">${headerNameAr}</div>
+      <div class="letter-company-en">${headerNameEn}</div>
+      <div class="letter-ids">CR: ${headerCr}&nbsp;&nbsp;•&nbsp;&nbsp;VAT: ${headerVat}</div>
+      <span class="letter-header-line"></span>
+    </header>
     <main class="letter-body">
       <div class="letter-meta">
         <div><strong>${english ? 'Reference:' : 'الرقم:'}</strong> ${escapeHtml(letter.referenceNumber)}</div>
@@ -163,7 +179,7 @@ export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyPr
       </div>
       <div class="letter-sign">${stamp}${signer}</div>
     </main>
-    <img class="letter-footer" src="${footerUrl}" alt="تذييل درة السفير">
+    <footer class="letter-footer">${headerNameAr} &nbsp; • &nbsp; ${headerNameEn}</footer>
   </section>
 </body>
 </html>`;
