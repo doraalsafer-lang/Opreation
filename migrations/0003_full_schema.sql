@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS drivers (
   dutyStatus TEXT, status TEXT DEFAULT 'active', employmentType TEXT, primaryPlatform TEXT,
   autoGenerateFreelanceAccounts INTEGER, rentedAccountId TEXT, rentedAccountCode TEXT,
   supervisorPackageId TEXT, startDate TEXT, endDate TEXT, rating REAL, totalDeliveries INTEGER,
-  basicSalary REAL, orderCommissionRate REAL, notes TEXT, createdAt TEXT, updatedAt TEXT
+  basicSalary REAL, orderCommissionRate REAL, bankIban TEXT, bankName TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
 );
 
 CREATE TABLE IF NOT EXISTS vehicles (
@@ -64,9 +64,10 @@ CREATE TABLE IF NOT EXISTS attendance (
 
 CREATE TABLE IF NOT EXISTS leaves (
   id TEXT PRIMARY KEY, driverId TEXT, driverName TEXT, driverIqama TEXT, driverPhone TEXT,
-  leaveType TEXT, startDate TEXT, endDate TEXT, status TEXT DEFAULT 'pending',
+  leaveType TEXT, startDate TEXT, endDate TEXT, totalDays REAL, status TEXT DEFAULT 'pending',
   reason TEXT, requestedById TEXT, approvedById TEXT, approvedByName TEXT, approvedAt TEXT,
-  rejectionReason TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
+  rejectionReason TEXT, notes TEXT, attachmentUrl TEXT, isAutoDistributed INTEGER DEFAULT 0,
+  autoDistributionBatchId TEXT, createdAt TEXT, updatedAt TEXT
 );
 
 CREATE TABLE IF NOT EXISTS mileage_logs (
@@ -408,6 +409,14 @@ CREATE TABLE IF NOT EXISTS company_settings (
   phone TEXT, email TEXT, address TEXT, defaultCurrency TEXT, fuelPricePerLiter91 REAL,
   fuelPricePerLiter95 REAL, fuelPriceDiesel REAL, alertExpiryDays INTEGER,
   createdAt TEXT, updatedAt TEXT
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  id TEXT PRIMARY KEY, autoBackupEnabled INTEGER DEFAULT 0, frequency TEXT DEFAULT 'daily',
+  scheduledTime TEXT DEFAULT '03:00', retentionDays INTEGER DEFAULT 30, includedCollections TEXT,
+  notifyOnSuccess INTEGER DEFAULT 0, notifyOnFailure INTEGER DEFAULT 1, lastRunAt TEXT,
+  lastRunStatus TEXT, isProduction INTEGER DEFAULT 0, demoWiped INTEGER DEFAULT 0,
+  wipedAt TEXT, wipedBy TEXT, createdAt TEXT, updatedAt TEXT
 );
 
 CREATE TABLE IF NOT EXISTS system_backups (

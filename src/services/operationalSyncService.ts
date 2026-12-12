@@ -193,8 +193,8 @@ async function syncMaintenanceLifecycle(record: MaintenanceRecord): Promise<void
     }
     if (record.id) {
       const amount = record.cost ?? record.actualCost ?? record.estimatedCost ?? 0;
-      await createDocument<Partial<ExpenseRecord>>('expenses', {
-        id: `maintenance-${record.id}`,
+      const expenseId = `maintenance-${record.id}`;
+      const expense = {
         category: 'maintenance',
         amount,
         description: record.description,
@@ -204,7 +204,10 @@ async function syncMaintenanceLifecycle(record: MaintenanceRecord): Promise<void
         relatedId: record.vehicleId,
         createdById: record.createdById || 'system',
         approvalStatus: 'approved',
-      });
+      } as Partial<ExpenseRecord>;
+      const existing = await fetchDocument<ExpenseRecord>('expenses', expenseId);
+      if (existing) await updateDocument<ExpenseRecord>('expenses', expenseId, expense);
+      else await createDocument<Partial<ExpenseRecord>>('expenses', { id: expenseId, ...expense });
     }
   } else if (record.status !== 'cancelled') {
     await updateDocument<Vehicle>('vehicles', record.vehicleId, { status: 'maintenance' });
@@ -234,7 +237,8 @@ async function syncShiftLifecycle(shift: Partial<VehicleShift>): Promise<void> {
       currentOdometer: shift.endOdometer ?? vehicle.currentOdometer,
       currentMileage: shift.endOdometer ?? vehicle.currentMileage,
       status: handoverDriverId ? 'in_operation' : 'available',
-      ...(handoverDriverId ? { currentDriverId: handoverDriverId } : {}),
+      currentDriverId: handoverDriverId || '',
+      currentDriver: handoverDriverId || '',
     });
     if (driver.dutyStatus !== 'off_duty') {
       await updateDocument<Driver>('drivers', shift.driverId, { dutyStatus: 'off_duty' });
@@ -324,7 +328,16 @@ export async function syncLeaveWithAttendance(
   supervisorId?: string
 ) {
   if (!leave.driverId || !leave.startDate || !leave.endDate) return;
-  if (leave.status === 'rejected' || leave.status === 'cancelled') return;
+  if (leave.status !== 'approved') {
+    const linked = await fetchCollection<AttendanceRecord>('attendance', { leaveId: leave.id });
+    await Promise.all(linked.map((record) => updateDocument<AttendanceRecord>('attendance', record.id, {
+      status: 'absent',
+      leaveId: '',
+      workingHours: 0,
+      notes: 'تم إلغاء أو رفض الإجازة المرتبطة؛ يلزم مراجعة الحضور',
+    })));
+    return;
+  }
 
   try {
     const sDate = new Date(leave.startDate);
@@ -340,6 +353,14 @@ export async function syncLeaveWithAttendance(
     };
 
     const targetStatus = leaveStatusMap[leave.leaveType] || 'vacation';
+    const linkedAttendance = await fetchCollection<AttendanceRecord>('attendance', { leaveId: leave.id });
+    const outOfRange = linkedAttendance.filter((record) => record.date < leave.startDate || record.date > leave.endDate);
+    await Promise.all(outOfRange.map((record) => updateDocument<AttendanceRecord>('attendance', record.id, {
+      status: 'absent',
+      leaveId: '',
+      workingHours: 0,
+      notes: 'تغيرت فترة الإجازة؛ يلزم مراجعة سجل الحضور',
+    })));
 
     // Loop through each day in the leave interval
     const curr = new Date(sDate);

@@ -22,6 +22,11 @@ const COLLECTION_CACHE_ALIASES: Record<string, string> = {
   driver_leaves: 'leaves',
   shifts: 'vehicle_shifts',
   settlements: 'cash_settlements',
+  settings: 'system_settings',
+  supervisor_packages: 'supervisor_account_packages',
+  '3pl_performance': 'rider_performance_reports_3pl',
+  '3pl_quality': 'delivery_quality_reports_3pl',
+  '3pl_distance': 'rider_distance_reports_3pl',
 };
 
 interface CollectionCacheEntry {
@@ -486,7 +491,16 @@ export async function createDocument<T extends object>(collectionName: string, d
   const result = await parseApiResponse<{ success?: boolean; id?: string }>(res, 'تعذر حفظ السجل في قاعدة البيانات');
   if (typeof result.id !== 'string' || !result.id) throw new Error('استجابة الحفظ لا تحتوي على معرف السجل');
 
-  await runOperationalLifecycle(collectionName, 'create', { ...data, id: result.id });
+  try {
+    await runOperationalLifecycle(collectionName, 'create', { ...data, id: result.id });
+  } catch (error) {
+    try {
+      await apiFetch(`${API_BASE}/${collectionName}/${encodeURIComponent(result.id)}`, { method: 'DELETE' });
+    } catch (rollbackError) {
+      console.error(`[createDocument] Rollback failed for ${collectionName}/${result.id}:`, rollbackError);
+    }
+    throw error;
+  }
   return result.id;
 }
 
@@ -515,7 +529,23 @@ export async function updateDocument<T extends object>(collectionName: string, i
   });
   await parseApiResponse<{ success?: boolean }>(res, 'تعذر تحديث السجل في قاعدة البيانات');
 
-  await runOperationalLifecycle(collectionName, 'update', { ...data, id }, previous || undefined);
+  try {
+    await runOperationalLifecycle(collectionName, 'update', { ...data, id }, previous || undefined);
+  } catch (error) {
+    if (previous) {
+      try {
+        const rollback = await apiFetch(`${API_BASE}/${collectionName}/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...previous, updatedAt: new Date().toISOString() }),
+        });
+        if (!rollback.ok) throw new Error(`rollback HTTP ${rollback.status}`);
+      } catch (rollbackError) {
+        console.error(`[updateDocument] Rollback failed for ${collectionName}/${id}:`, rollbackError);
+      }
+    }
+    throw error;
+  }
 }
 
 async function runOperationalLifecycle(

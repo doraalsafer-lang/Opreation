@@ -99,4 +99,40 @@ test('fresh D1 login and collection reads initialize users and core tables safel
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), []);
   }
+
+  sqlite.exec(`
+    INSERT INTO vehicles (id, plateNumber, status) VALUES ('v-active', 'A', 'in_operation'), ('v-free', 'B', 'available');
+  `);
+  const filtered = await onRequestGet({
+    request: new Request('https://example.test/api/vehicles?status=in_operation', {
+      headers: { Authorization: `Bearer ${loginBody.token}` },
+    }),
+    env,
+  });
+  assert.equal(filtered.status, 200);
+  const filteredRows = await filtered.json() as Array<{ id: string }>;
+  assert.deepEqual(filteredRows.map((row) => row.id), ['v-active']);
+
+  for (const value of ['daily', 'weekly']) {
+    const policySave = await onRequestPost({
+      request: new Request('https://example.test/api/settings', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${loginBody.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ id: 'backup_policy', frequency: value, includedCollections: ['drivers'] }),
+      }),
+      env,
+    });
+    assert.equal(policySave.status, 201);
+  }
+  const policies = await onRequestGet({
+    request: new Request('https://example.test/api/settings', {
+      headers: { Authorization: `Bearer ${loginBody.token}` },
+    }),
+    env,
+  });
+  const policyRows = await policies.json() as Array<{ id: string; frequency: string }>;
+  assert.deepEqual(policyRows.map((row) => [row.id, row.frequency]), [['backup_policy', 'weekly']]);
 });

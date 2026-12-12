@@ -27,6 +27,7 @@ export interface SystemCollectionMeta {
 
 export const SYSTEM_COLLECTIONS_REGISTRY: SystemCollectionMeta[] = [
   { key: 'system_settings', nameAr: 'إعدادات المنظومة وهوية الشركة', nameEn: 'System Settings', category: 'security', priority: 1 },
+  { key: 'settings', nameAr: 'إعدادات التشغيل وسياسات النسخ', nameEn: 'Operational Settings & Policies', category: 'security', priority: 1 },
   { key: 'audit_logs', nameAr: 'سجلات النشاط والتدقيق الأمني', nameEn: 'Audit Trail', category: 'security', priority: 1 },
   { key: 'drivers', nameAr: 'سجلات المناديب والكباتن', nameEn: 'Couriers & Drivers', category: 'operations', priority: 2 },
   { key: 'vehicles', nameAr: 'أسطول المركبات والمواصفات', nameEn: 'Fleet Vehicles', category: 'operations', priority: 2 },
@@ -35,8 +36,12 @@ export const SYSTEM_COLLECTIONS_REGISTRY: SystemCollectionMeta[] = [
   { key: 'driver_performance_records', nameAr: 'سجلات أداء المناديب', nameEn: 'Driver Performance Records', category: 'operations', priority: 2 },
   { key: 'driver_performance_settings', nameAr: 'إعدادات تقييم أداء المناديب', nameEn: 'Driver Performance Settings', category: 'operations', priority: 2 },
   { key: 'driver_performance_reports', nameAr: 'تقارير أداء المناديب المؤرشفة', nameEn: 'Archived Driver Performance Reports', category: 'operations', priority: 2 },
+  { key: 'rider_performance_reports_3pl', nameAr: 'تقارير أداء المناديب 3PL', nameEn: '3PL Rider Performance', category: 'operations', priority: 2 },
+  { key: 'delivery_quality_reports_3pl', nameAr: 'تقارير جودة التوصيل 3PL', nameEn: '3PL Delivery Quality', category: 'operations', priority: 2 },
+  { key: 'rider_distance_reports_3pl', nameAr: 'تقارير مسافات المناديب 3PL', nameEn: '3PL Rider Distance', category: 'operations', priority: 2 },
   { key: 'fuel_records', nameAr: 'سجل تعبئة واستهلاك الوقود', nameEn: 'Fuel Records', category: 'operations', priority: 2 },
   { key: 'fuel_chips', nameAr: 'بطاقات الوقود', nameEn: 'Fuel Chips', category: 'operations', priority: 2 },
+  { key: 'fuel_reconciliations', nameAr: 'تسويات وقود الحالات التاريخية', nameEn: 'Fuel Reconciliations', category: 'financials', priority: 3 },
   { key: 'fuel_contracts', nameAr: 'عقود الوقود', nameEn: 'Fuel Contracts', category: 'operations', priority: 2 },
   { key: 'maintenance_records', nameAr: 'أوامر وفواتير الصيانة', nameEn: 'Maintenance Records', category: 'operations', priority: 2 },
   { key: 'accidents', nameAr: 'الحوادث ومطالبات التأمين', nameEn: 'Accidents & Claims', category: 'compliance', priority: 4 },

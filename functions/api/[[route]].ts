@@ -91,7 +91,11 @@ const TABLE_ALIASES: Record<string, string> = {
   letters: 'official_letters',
   documents: 'documents',
   system_settings: 'system_settings',
+  settings: 'settings',
   system_backups: 'system_backups',
+  fuel_reconciliations: 'fuel_reconciliations',
+  supervisor_packages: 'supervisor_account_packages',
+  deleted_records: 'deleted_records',
   audit_logs: 'audit_logs',
   platform_contracts: 'platform_contracts',
   platforms: 'platform_contracts',
@@ -223,6 +227,26 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       updatedAt TEXT
     )`).run();
   }
+  if (table === 'settings') {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS settings (
+      id TEXT PRIMARY KEY,
+      autoBackupEnabled INTEGER DEFAULT 0,
+      frequency TEXT DEFAULT 'daily',
+      scheduledTime TEXT DEFAULT '03:00',
+      retentionDays INTEGER DEFAULT 30,
+      includedCollections TEXT,
+      notifyOnSuccess INTEGER DEFAULT 0,
+      notifyOnFailure INTEGER DEFAULT 1,
+      lastRunAt TEXT,
+      lastRunStatus TEXT,
+      isProduction INTEGER DEFAULT 0,
+      demoWiped INTEGER DEFAULT 0,
+      wipedAt TEXT,
+      wipedBy TEXT,
+      createdAt TEXT,
+      updatedAt TEXT
+    )`).run();
+  }
   const coreTableDefinitions: Record<string, string> = {
     vehicles: `CREATE TABLE IF NOT EXISTS vehicles (
       id TEXT PRIMARY KEY, plateNumber TEXT, make TEXT, model TEXT, year INTEGER, color TEXT, vin TEXT,
@@ -244,16 +268,31 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       dutyStatus TEXT, status TEXT DEFAULT 'active', employmentType TEXT, primaryPlatform TEXT,
       autoGenerateFreelanceAccounts INTEGER, rentedAccountId TEXT, rentedAccountCode TEXT,
       supervisorPackageId TEXT, startDate TEXT, endDate TEXT, rating REAL, totalDeliveries INTEGER,
-      basicSalary REAL, orderCommissionRate REAL, notes TEXT, createdAt TEXT, updatedAt TEXT
+      basicSalary REAL, orderCommissionRate REAL, bankIban TEXT, bankName TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
     )`,
     tasks: 'CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, title TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
     maintenance_records: 'CREATE TABLE IF NOT EXISTS maintenance_records (id TEXT PRIMARY KEY, vehicleId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
     attendance: 'CREATE TABLE IF NOT EXISTS attendance (id TEXT PRIMARY KEY, driverId TEXT, date TEXT, status TEXT, createdAt TEXT, updatedAt TEXT)',
-    leaves: 'CREATE TABLE IF NOT EXISTS leaves (id TEXT PRIMARY KEY, driverId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
+    leaves: `CREATE TABLE IF NOT EXISTS leaves (
+      id TEXT PRIMARY KEY, driverId TEXT, driverName TEXT, driverIqama TEXT, driverPhone TEXT,
+      leaveType TEXT, startDate TEXT, endDate TEXT, totalDays REAL, status TEXT DEFAULT 'pending',
+      reason TEXT, approvedBy TEXT, approvedByName TEXT, approvedAt TEXT, notes TEXT,
+      attachmentUrl TEXT, isAutoDistributed INTEGER DEFAULT 0, autoDistributionBatchId TEXT,
+      createdAt TEXT, updatedAt TEXT
+    )`,
     fuel_contracts: `CREATE TABLE IF NOT EXISTS fuel_contracts (
       id TEXT PRIMARY KEY, platform TEXT, platformNameCustom TEXT, accountNumber TEXT, contractNumber TEXT,
       defaultDailyQuotaPerDriver REAL DEFAULT 0, workDaysPerMonth INTEGER DEFAULT 30,
       defaultFuelType TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
+    fuel_reconciliations: `CREATE TABLE IF NOT EXISTS fuel_reconciliations (
+      id TEXT PRIMARY KEY, recordId TEXT NOT NULL UNIQUE, chipId TEXT,
+      expectedRecordRevision INTEGER NOT NULL, expectedChipVersion INTEGER,
+      monthSpent REAL, daySpent REAL, balance REAL, remainingBalance REAL,
+      oldMonthSpent REAL, oldDaySpent REAL, oldBalance REAL, oldRemainingBalance REAL,
+      oldMonthPeriod TEXT, oldDayPeriod TEXT, oldRecordChipId TEXT,
+      oldRecordChipNumber TEXT, oldRecordChipSystem TEXT,
+      reconciledById TEXT NOT NULL, reconciledByName TEXT NOT NULL, reconciledAt TEXT NOT NULL
     )`,
     audit_logs: `CREATE TABLE IF NOT EXISTS audit_logs (
       id TEXT PRIMARY KEY, userId TEXT, userName TEXT, userRole TEXT, action TEXT,
@@ -419,6 +458,17 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
   }
   if (table === 'drivers') {
     const columns = await getTableColumns(db, 'drivers');
+    for (const [column, type] of Object.entries({ bankIban: 'TEXT', bankName: 'TEXT' })) {
+      if (columns.size > 0 && !columns.has(column)) {
+        try {
+          await db.prepare(`ALTER TABLE drivers ADD COLUMN "${column}" ${type}`).run();
+        } catch (error) {
+          // Banking fields are optional UI metadata; do not block the essential
+          // employment classification migration on legacy/test D1 adapters.
+          void error;
+        }
+      }
+    }
     if (columns.size > 0 && !columns.has('riderId')) {
       try {
         await db.prepare('ALTER TABLE drivers ADD COLUMN "riderId" TEXT').run();
@@ -433,6 +483,25 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
         await db.prepare('ALTER TABLE drivers ADD COLUMN "employmentType" TEXT').run();
       } catch (error) {
         if (!(await getTableColumns(db, 'drivers')).has('employmentType')) throw error;
+      }
+    }
+    return;
+  }
+  if (table === 'leaves') {
+    const columns = await getTableColumns(db, 'leaves');
+    const required: Record<string, string> = {
+      totalDays: 'REAL',
+      attachmentUrl: 'TEXT',
+      isAutoDistributed: 'INTEGER DEFAULT 0',
+      autoDistributionBatchId: 'TEXT',
+    };
+    for (const [column, type] of Object.entries(required)) {
+      if (columns.size > 0 && !columns.has(column)) {
+        try {
+          await db.prepare(`ALTER TABLE leaves ADD COLUMN "${column}" ${type}`).run();
+        } catch (error) {
+          if (!(await getTableColumns(db, 'leaves')).has(column)) throw error;
+        }
       }
     }
     return;
@@ -1277,7 +1346,24 @@ export async function onRequestGet(context: any): Promise<Response> {
       return jsonResponse(item);
     }
 
-    const all = await db.prepare(`SELECT ${selectColumns} FROM ${realTable}`).all();
+    const requestUrl = new URL(context.request.url);
+    const ignoredParams = new Set(['validatePayrollSchema', 'includeContent']);
+    const tableColumns = await getTableColumns(db, realTable);
+    const filters: Array<{ column: string; value: string }> = [];
+    for (const [column, value] of requestUrl.searchParams.entries()) {
+      if (ignoredParams.has(column)) continue;
+      if (!tableColumns.has(column)) {
+        return jsonResponse({ error: `عامل التصفية ${column} غير موجود في جدول ${realTable}` }, 400);
+      }
+      filters.push({ column, value });
+    }
+    const whereClause = filters.length
+      ? ` WHERE ${filters.map(({ column }) => `"${column}" = ?`).join(' AND ')}`
+      : '';
+    const statement = db.prepare(`SELECT ${selectColumns} FROM ${realTable}${whereClause}`);
+    const all = filters.length
+      ? await statement.bind(...filters.map(({ value }) => value)).all()
+      : await statement.all();
     return jsonResponse(all.results || []);
   } catch (err) {
     return apiErrorResponse(subPath, err);
@@ -1840,6 +1926,12 @@ export async function onRequestPost(context: any): Promise<Response> {
         `INSERT INTO ${realTable} (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${placeholders})
          ON CONFLICT(${conflictTarget}) DO UPDATE SET ${updateClause}`
       ).bind(...values).run();
+    } else if (realTable === 'system_settings' || realTable === 'settings') {
+      const updateClause = keys.filter((key) => key !== 'id').map((key) => `"${key}" = excluded."${key}"`).join(', ');
+      await db.prepare(
+        `INSERT INTO ${realTable} (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${placeholders})
+         ON CONFLICT(id) DO UPDATE SET ${updateClause}`
+      ).bind(...values).run();
     } else {
       await db.prepare(
         `INSERT INTO ${realTable} (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${placeholders})`
@@ -2398,6 +2490,51 @@ export async function onRequestDelete(context: any): Promise<Response> {
     }
     if (realTable === 'official_letters') await ensureOfficialLettersTable(db);
     await ensureRuntimeTables(db, realTable);
+    if (realTable === 'drivers' || realTable === 'vehicles') {
+      const referenceFields: Record<string, string[]> = realTable === 'drivers'
+        ? {
+            vehicles: ['currentDriverId', 'assignedDriverId', 'dayDriverId', 'nightDriverId'],
+            vehicle_shifts: ['driverId', 'handoverToDriverId'],
+            attendance: ['userId', 'driverId'],
+            leaves: ['driverId'],
+            fuel_records: ['driverId'],
+            fuel_chips: ['driverId'],
+            maintenance_records: ['driverId'],
+            accidents: ['driverId'],
+            violations: ['driverId'],
+            driver_payrolls: ['driverId'],
+            driver_advances: ['driverId'],
+            cash_settlements: ['driverId'],
+            freelancer_rentals: ['driverId'],
+            documents: ['ownerId', 'entityId'],
+          }
+        : {
+            drivers: ['assignedVehicleId'],
+            vehicle_shifts: ['vehicleId'],
+            attendance: ['vehicleId'],
+            fuel_records: ['vehicleId'],
+            fuel_chips: ['vehicleId'],
+            maintenance_records: ['vehicleId'],
+            accidents: ['vehicleId'],
+            violations: ['vehicleId'],
+            documents: ['ownerId', 'entityId'],
+          };
+      const referencedIn: string[] = [];
+      for (const [table, fields] of Object.entries(referenceFields)) {
+        const columns = await getTableColumns(db, table);
+        const present = fields.filter((field) => columns.has(field));
+        if (!present.length) continue;
+        const exists = await db.prepare(
+          `SELECT 1 FROM ${table} WHERE ${present.map((field) => `"${field}" = ?`).join(' OR ')} LIMIT 1`
+        ).bind(...present.map(() => recordId)).first();
+        if (exists) referencedIn.push(table);
+      }
+      if (referencedIn.length) {
+        return jsonResponse({
+          error: `لا يمكن حذف السجل لارتباطه ببيانات في: ${referencedIn.join(', ')}`
+        }, 409);
+      }
+    }
     if (realTable === 'fuel_records') await ensureFuelAccounting(db);
     if (realTable === 'fuel_chips') {
       await ensureRuntimeTables(db, 'fuel_records');
