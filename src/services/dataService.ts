@@ -246,6 +246,7 @@ async function parseApiResponse<T>(response: Response, operationMessage: string)
       const responseText = await response.text().catch(() => '');
       console.error('Non-JSON server response:', responseText.slice(0, 1000));
     }
+
     throw new Error(errorMessage);
   }
 
@@ -260,6 +261,16 @@ async function parseApiResponse<T>(response: Response, operationMessage: string)
   } catch {
     throw new Error(`${operationMessage}: تعذر تحليل استجابة الخادم`);
   }
+}
+
+function normalizeCollectionResponse<T>(collectionName: string, data: unknown): T[] {
+  if (Array.isArray(data)) {
+    return data as T[];
+  }
+  if (collectionName === 'system_settings' && data && typeof data === 'object') {
+    return [data as T];
+  }
+  return [];
 }
 
 export async function loginWithCredentials(username: string, password: string): Promise<{
@@ -348,8 +359,11 @@ export async function fetchCollectionStrict<T>(
   const query = params.toString();
   const res = await apiFetch(`${API_BASE}/${collectionName}${query ? `?${query}` : ''}`);
   const data = await parseApiResponse<unknown>(res, `تعذر جلب ${collectionName}`);
-  if (!Array.isArray(data)) throw new Error(`استجابة ${collectionName} غير صالحة`);
-  return data.map((record) => options?.rawValues ? record as T : deserializeRecord<T>(record));
+  const items = normalizeCollectionResponse<unknown>(collectionName, data);
+  if (!Array.isArray(data) && collectionName !== 'system_settings') {
+    throw new Error(`استجابة ${collectionName} غير صالحة`);
+  }
+  return items.map((record) => options?.rawValues ? record as T : deserializeRecord<T>(record));
 }
 
 // جلب مجموعة كاملة مع دعم الفلاتر
@@ -384,7 +398,7 @@ export async function fetchCollection<T>(
       while (true) {
         const res = await apiFetch(url);
         const data = await parseApiResponse<unknown>(res, `تعذر جلب ${collectionName}`);
-        const items = ((data || []) as unknown[]).map(deserializeRecord<T>);
+        const items = normalizeCollectionResponse<unknown>(collectionName, data).map((record) => deserializeRecord<T>(record));
         const canonicalName = canonicalCollectionName(collectionName);
         const currentVersion = collectionCacheVersions.get(canonicalName) || 0;
 

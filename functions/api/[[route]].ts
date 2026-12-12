@@ -54,6 +54,7 @@ const TABLE_ALIASES: Record<string, string> = {
   fuel: 'fuel_records',
   fuel_records: 'fuel_records',
   fuel_chips: 'fuel_chips',
+  fuel_contracts: 'fuel_contracts',
   maintenance: 'maintenance_records',
   maintenance_records: 'maintenance_records',
   accidents: 'accidents',
@@ -246,6 +247,11 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
     maintenance_records: 'CREATE TABLE IF NOT EXISTS maintenance_records (id TEXT PRIMARY KEY, vehicleId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
     attendance: 'CREATE TABLE IF NOT EXISTS attendance (id TEXT PRIMARY KEY, driverId TEXT, date TEXT, status TEXT, createdAt TEXT, updatedAt TEXT)',
     leaves: 'CREATE TABLE IF NOT EXISTS leaves (id TEXT PRIMARY KEY, driverId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
+    fuel_contracts: `CREATE TABLE IF NOT EXISTS fuel_contracts (
+      id TEXT PRIMARY KEY, platform TEXT, platformNameCustom TEXT, accountNumber TEXT, contractNumber TEXT,
+      defaultDailyQuotaPerDriver REAL DEFAULT 0, workDaysPerMonth INTEGER DEFAULT 30,
+      defaultFuelType TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
+    )`,
     audit_logs: `CREATE TABLE IF NOT EXISTS audit_logs (
       id TEXT PRIMARY KEY, userId TEXT, userName TEXT, userRole TEXT, action TEXT,
       entityType TEXT, recordId TEXT, details TEXT, timestamp TEXT, createdAt TEXT, updatedAt TEXT
@@ -1063,8 +1069,17 @@ export async function onRequestGet(context: any): Promise<Response> {
     if (subPath === 'system_settings' || subPath.startsWith('system_settings/')) {
       const db = context.env.DB;
       await ensureRuntimeTables(db, 'system_settings');
-      const row = await db.prepare('SELECT * FROM system_settings LIMIT 1').first();
-      return jsonResponse(row || {});
+      const recordId = subPath.startsWith('system_settings/')
+        ? decodeURIComponent(subPath.slice('system_settings/'.length))
+        : '';
+      if (recordId) {
+        const row = await db.prepare('SELECT * FROM system_settings WHERE id = ?').bind(recordId).first();
+        if (row) return jsonResponse(row);
+        const firstRow = await db.prepare('SELECT * FROM system_settings LIMIT 1').first();
+        return jsonResponse(firstRow || {});
+      }
+      const all = await db.prepare('SELECT * FROM system_settings').all();
+      return jsonResponse(all.results || []);
     }
 
     // 3. التحقق من الصلاحية لبقية الجداول

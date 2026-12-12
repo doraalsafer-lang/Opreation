@@ -89,7 +89,7 @@ test('fresh D1 login and collection reads initialize users and core tables safel
   assert.equal(tasks.status, 200);
   assert.deepEqual(await tasks.json(), []);
 
-  for (const collection of ['audit_logs', 'documents']) {
+  for (const collection of ['audit_logs', 'documents', 'fuel_contracts', 'system_settings']) {
     const response = await onRequestGet({
       request: new Request(`https://example.test/api/${collection}`, {
         headers: { Authorization: `Bearer ${loginBody.token}` },
