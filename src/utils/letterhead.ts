@@ -20,7 +20,7 @@ export type LetterheadOrientation = 'portrait' | 'landscape';
 export const LETTERHEAD_LAYOUT = {
   headerMm: 63,
   footerMm: 17.6,
-  headSpaceMm: 66,
+  headSpaceMm: 72,
   footSpaceMm: 20,
   watermark: { widthMm: 120.2, heightMm: 104.5, portraitLeftMm: 39.8, portraitTopMm: 97.2 },
 } as const;
