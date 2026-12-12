@@ -23,7 +23,7 @@ import { createDocument, deleteDocument, fetchCollection, fetchDocument, updateD
 import { getSettings, CompanyProfileSettings } from '../../services/settingsService';
 import { Driver, OfficialLetter, Vehicle } from '../../types';
 import { getCompanyStamp, toAbsoluteUrl } from '../../utils/brandAssets';
-import { buildLetterheadDocument, getLetterheadLayersCss, getLetterheadLayersHtml, LETTERHEAD_LAYOUT } from '../../utils/letterhead';
+import { getLetterheadLayersCss, getLetterheadLayersHtml, LETTERHEAD_LAYOUT } from '../../utils/letterhead';
 import { printHtmlViaIframe } from '../../utils/printDocumentHelpers';
 import { getLetterTemplateForLanguage } from './englishLetterTemplates';
 import {
@@ -126,25 +126,47 @@ export function buildLetterPrintHtml(letter: OfficialLetter, settings: CompanyPr
   const signer = letter.hasSignature
     ? `<div class="signer"><p class="role">${escapeHtml(letter.signerTitle || (english ? 'General Manager' : 'المدير العام'))}</p><p class="name">${signerName}</p></div>`
     : '<span></span>';
-  const bodyHtml = `
-    <div class="letter-meta">
-      <div><strong>${english ? 'Reference:' : 'الرقم:'}</strong> ${escapeHtml(letter.referenceNumber)}</div>
-      <div><span>${gregorian}</span><span>${hijri}</span></div>
-    </div>
-    <div class="letter-text">
-      <p class="letter-to">${escapeHtml(letter.recipient) || '................................'} ${escapeHtml(letter.recipientTitle || '')}</p>
-      ${english ? '' : '<p>السلام عليكم ورحمة الله وبركاته،،،</p>'}
-      <h2 class="letter-subject">${english ? 'Subject:' : 'الموضوع:'} ${escapeHtml(letter.subject) || '................................'}</h2>
-      <div class="letter-content">${sanitizeLetterHtml(letter.contentHtml)}</div>
-      <p>${english ? 'Yours sincerely,' : 'وتفضلوا بقبول فائق التحية والتقدير والاحترام،،،'}</p>
-    </div>
-    <div class="letter-sign">${stamp}${signer}</div>`;
-  return buildLetterheadDocument({
-    title: escapeHtml(`${letter.title || (english ? 'Official letter' : 'خطاب رسمي')} - ${letter.referenceNumber}`),
-    bodyHtml,
-    language: english ? 'en' : 'ar',
-    extraCss: LETTER_PRINT_CSS,
-  });
+  const headerUrl = escapeHtml(toAbsoluteUrl('/brand/letterhead-header.png'));
+  const footerUrl = escapeHtml(toAbsoluteUrl('/brand/letterhead-footer.png'));
+  const title = escapeHtml(`${letter.title || (english ? 'Official letter' : 'خطاب رسمي')} - ${letter.referenceNumber}`);
+  return `<!doctype html>
+<html lang="${english ? 'en' : 'ar'}" dir="${english ? 'ltr' : 'rtl'}">
+<head>
+  <meta charset="UTF-8">
+  <title>${title}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
+    @page { size:A4 portrait; margin:0; }
+    html, body { width:210mm; margin:0; padding:0; background:#fff; color:#0f172a; font-family:'Cairo','Segoe UI',Tahoma,sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    body { direction:${english ? 'ltr' : 'rtl'}; }
+    .letter-page { position:relative; width:210mm; height:297mm; overflow:hidden; background:#fff; box-sizing:border-box; }
+    .letter-header { position:absolute; top:0; left:0; width:210mm; height:63mm; object-fit:fill; z-index:2; }
+    .letter-footer { position:absolute; bottom:0; left:0; width:210mm; height:17.6mm; object-fit:fill; z-index:2; }
+    .letter-body { position:absolute; z-index:3; top:68mm; left:14mm; right:14mm; bottom:21mm; font-size:11pt; line-height:1.55; }
+    ${LETTER_PRINT_CSS}
+  </style>
+</head>
+<body>
+  <section class="letter-page">
+    <img class="letter-header" src="${headerUrl}" alt="ترويسة درة السفير">
+    <main class="letter-body">
+      <div class="letter-meta">
+        <div><strong>${english ? 'Reference:' : 'الرقم:'}</strong> ${escapeHtml(letter.referenceNumber)}</div>
+        <div><span>${gregorian}</span><span>${hijri}</span></div>
+      </div>
+      <div class="letter-text">
+        <p class="letter-to">${escapeHtml(letter.recipient) || '................................'} ${escapeHtml(letter.recipientTitle || '')}</p>
+        ${english ? '' : '<p>السلام عليكم ورحمة الله وبركاته،،،</p>'}
+        <h2 class="letter-subject">${english ? 'Subject:' : 'الموضوع:'} ${escapeHtml(letter.subject) || '................................'}</h2>
+        <div class="letter-content">${sanitizeLetterHtml(letter.contentHtml)}</div>
+        <p>${english ? 'Yours sincerely,' : 'وتفضلوا بقبول فائق التحية والتقدير والاحترام،،،'}</p>
+      </div>
+      <div class="letter-sign">${stamp}${signer}</div>
+    </main>
+    <img class="letter-footer" src="${footerUrl}" alt="تذييل درة السفير">
+  </section>
+</body>
+</html>`;
 }
 
 async function syncLetterToArchive(letter: OfficialLetter): Promise<void> {

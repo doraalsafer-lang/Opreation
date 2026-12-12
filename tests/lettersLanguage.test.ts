@@ -30,6 +30,9 @@ test('English templates cover the library and preserve smart placeholders', () =
 test('printed letters use their saved language and old records remain Arabic', () => {
   const english = buildLetterPrintHtml(letter, null);
   assert.match(english, /<html lang="en" dir="ltr">/);
+  assert.match(english, /<img class="letter-header" src="\/brand\/letterhead-header\.png"/);
+  assert.match(english, /top:68mm/);
+  assert.doesNotMatch(english, /lh-page-margins|lh-header/);
   assert.match(english, /Subject: Employment certificate/);
   assert.doesNotMatch(english, /Dear Sir or Madam,/);
   assert.match(english, /Yours sincerely,/);
