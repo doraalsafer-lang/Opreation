@@ -2,6 +2,7 @@ import React from 'react';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
+  fallbackTitle?: string;
 }
 
 interface ErrorBoundaryState {
@@ -28,7 +29,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
     if (this.state.hasError) {
       return (
         <section role="alert" className="flex min-h-72 flex-col items-center justify-center gap-4 rounded-xl border border-amber-200 bg-white p-8 text-center shadow-sm">
-          <p className="text-sm font-semibold text-slate-800">حدث خطأ غير متوقع في عرض هذا القسم - بياناتك آمنة</p>
+          <p className="text-sm font-semibold text-slate-800">
+            حدث خطأ غير متوقع في عرض هذا القسم - بياناتك آمنة
+            <span className="mt-1 block text-xs font-medium text-slate-500" dir="ltr">
+              An unexpected display error occurred - your data is safe
+            </span>
+          </p>
           <button
             type="button"
             onClick={this.retrySection}

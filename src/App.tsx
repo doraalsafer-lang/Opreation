@@ -354,7 +354,7 @@ const MainLayout: React.FC = () => {
                 : 'SH is read-only: saving, editing, deleting and approving records are not permitted.'}
             </div>
           )}
-          {currentUser.role === 'stakeholder' && readError && (
+          {readError && (
             <div role="alert" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
               <span>{readError}</span>
               <button type="button" onClick={() => setReadError('')} aria-label={language === 'ar' ? 'إغلاق' : 'Dismiss'}>×</button>

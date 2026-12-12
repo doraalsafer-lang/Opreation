@@ -178,6 +178,59 @@ async function validatePayrollSourceColumns(db: D1Database, table: string): Prom
 }
 
 async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnly = false): Promise<void> {
+  if (table === 'users') {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      iqamaNumber TEXT,
+      username TEXT,
+      fullName TEXT,
+      email TEXT,
+      jobTitle TEXT,
+      phone TEXT,
+      role TEXT DEFAULT 'admin',
+      branchId TEXT,
+      status TEXT DEFAULT 'active',
+      password TEXT,
+      isTemporaryPassword INTEGER DEFAULT 1,
+      avatarUrl TEXT,
+      createdAt TEXT,
+      updatedAt TEXT
+    )`).run();
+  }
+  if (table === 'system_settings') {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS system_settings (
+      id TEXT PRIMARY KEY,
+      companyNameAr TEXT,
+      companyNameEn TEXT,
+      crNumber TEXT,
+      taxNumber TEXT,
+      city TEXT,
+      headquarters TEXT,
+      phone TEXT,
+      email TEXT,
+      logoUrl TEXT,
+      darkLogo TEXT,
+      stampBase64 TEXT,
+      stampUrl TEXT,
+      stampTextAr TEXT,
+      stampTextEn TEXT,
+      systemName TEXT,
+      createdAt TEXT,
+      updatedAt TEXT
+    )`).run();
+  }
+  const coreTableDefinitions: Record<string, string> = {
+    vehicles: 'CREATE TABLE IF NOT EXISTS vehicles (id TEXT PRIMARY KEY, plateNumber TEXT, name TEXT, status TEXT DEFAULT \'active\', createdAt TEXT, updatedAt TEXT)',
+    drivers: 'CREATE TABLE IF NOT EXISTS drivers (id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, phone TEXT, status TEXT DEFAULT \'active\', createdAt TEXT, updatedAt TEXT)',
+    tasks: 'CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, title TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
+    maintenance_records: 'CREATE TABLE IF NOT EXISTS maintenance_records (id TEXT PRIMARY KEY, vehicleId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
+    attendance: 'CREATE TABLE IF NOT EXISTS attendance (id TEXT PRIMARY KEY, driverId TEXT, date TEXT, status TEXT, createdAt TEXT, updatedAt TEXT)',
+    leaves: 'CREATE TABLE IF NOT EXISTS leaves (id TEXT PRIMARY KEY, driverId TEXT, status TEXT DEFAULT \'pending\', createdAt TEXT, updatedAt TEXT)',
+    audit_logs: 'CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY, userId TEXT, action TEXT, details TEXT, createdAt TEXT)',
+  };
+  if (coreTableDefinitions[table] && !(await getTableColumns(db, table)).size) {
+    await db.prepare(coreTableDefinitions[table]).run();
+  }
   if (table === 'recycle_bin') await ensureRecycleBinSchema(db);
   if (table === 'fuel_records') {
     const columns = await getTableColumns(db, table);
@@ -933,23 +986,25 @@ async function handleLoginRequest(context: any): Promise<Response> {
       role: String(user.role || 'admin'),
     });
 
-    return jsonResponse({
+    const loginResponse = jsonResponse({
       user: {
         id: user.id,
-        iqamaNumber: user.iqamaNumber,
-        username: user.iqamaNumber,
-        fullName: user.fullName,
+        iqamaNumber: user.iqamaNumber || user.id,
+        username: user.iqamaNumber || user.username || user.id,
+        fullName: user.fullName || 'مدير النظام',
         name: user.fullName,
-        email: user.email,
-        role: user.role,
-        jobTitle: user.jobTitle,
-        phone: user.phone,
-        status: user.status,
+        email: user.email || `${user.iqamaNumber || user.id}@durrat-al-safeer.sa`,
+        role: user.role || 'admin',
+        jobTitle: user.jobTitle || (user.role === 'admin' ? 'مدير النظام' : 'مستخدم النظام'),
+        phone: user.phone || '',
+        status: user.status || 'active',
         isTemporaryPassword: forcePasswordChange,
       },
       token,
       forcePasswordChange,
     }, 200);
+    loginResponse.headers.set('Set-Cookie', `fleetops_session=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`);
+    return loginResponse;
 
   } catch (err: any) {
     console.error('Login Handler Failure:', err);
@@ -977,6 +1032,7 @@ export async function onRequestGet(context: any): Promise<Response> {
     // 2. إعدادات الهوية العامة والشعار (متاحة دون تسجيل دخول)
     if (subPath === 'system_settings' || subPath.startsWith('system_settings/')) {
       const db = context.env.DB;
+      await ensureRuntimeTables(db, 'system_settings');
       const row = await db.prepare('SELECT * FROM system_settings LIMIT 1').first();
       return jsonResponse(row || {});
     }

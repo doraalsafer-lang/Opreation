@@ -418,6 +418,11 @@ export async function fetchCollection<T>(
         return newer.value;
       }
       console.error(`[fetchCollection] Error on ${collectionName}:`, err);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('fleetops_read_error', {
+          detail: `تعذر تحميل ${collectionName}. يتم عرض الواجهة بدون بيانات حتى استعادة الاتصال. / Unable to load ${collectionName}. Showing the app with empty data.`,
+        }));
+      }
       return [];
     } finally {
       if (collectionCache.get(key)?.inFlight === request) collectionCache.delete(key);
