@@ -250,7 +250,7 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
         isOpen={isOpen}
         onClose={onClose}
         title={`الملف الشامل للمركبة: ${vehicle.make} ${vehicle.model} (${vehicle.plateNumber})`}
-        subtitle={`سنة الصنع: ${vehicle.year} • العداد: ${vehicle.currentOdometer.toLocaleString()} كم`}
+        subtitle={`سنة الصنع: ${vehicle.year} • العداد: ${Number(vehicle.currentOdometer || 0).toLocaleString()} كم`}
         maxWidth="4xl"
       >
         <div className="space-y-4">
@@ -529,7 +529,7 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
                 <div>
                   <span className="text-slate-400 block text-[10px]">العداد الحالي</span>
                   <strong className="text-slate-800 font-mono text-emerald-600 font-bold">
-                    {vehicle.currentOdometer.toLocaleString()} كم
+                    {Number(vehicle.currentOdometer || 0).toLocaleString()} كم
                   </strong>
                 </div>
               </div>
@@ -538,11 +538,11 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs">
                   <span className="text-blue-600 block text-[10px] font-bold">إجمالي تكاليف الوقود</span>
-                  <strong className="text-blue-950 text-sm font-black">{totalFuelCost.toLocaleString()} ر.س</strong>
+                  <strong className="text-blue-950 text-sm font-black">{Number(totalFuelCost || 0).toLocaleString()} ر.س</strong>
                 </div>
                 <div className="p-3 bg-amber-50/70 border border-amber-100 rounded-xl text-xs">
                   <span className="text-amber-600 block text-[10px] font-bold">إجمالي تكاليف الصيانة</span>
-                  <strong className="text-amber-950 text-sm font-black">{totalMaintCost.toLocaleString()} ر.س</strong>
+                  <strong className="text-amber-950 text-sm font-black">{Number(totalMaintCost || 0).toLocaleString()} ر.س</strong>
                 </div>
                 <div className="p-3 bg-purple-50/70 border border-purple-100 rounded-xl text-xs">
                   <span className="text-purple-600 block text-[10px] font-bold">السائق الحالي</span>

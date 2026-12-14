@@ -178,7 +178,7 @@ export const SmartVehicleTracking: React.FC<SmartVehicleTrackingProps> = ({
             <Gauge className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-black text-slate-900 font-mono">
-            {totalFleetDailyKm.toLocaleString()} <span className="text-xs font-bold text-slate-500">{t('km')}</span>
+            {Number(totalFleetDailyKm || 0).toLocaleString()} <span className="text-xs font-bold text-slate-500">{t('km')}</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1">
             {tx(`معدل ${(totalFleetDailyKm / (vehicles.length || 1)).toFixed(0)} كم / مركبة يومياً`, `Avg ${(totalFleetDailyKm / (vehicles.length || 1)).toFixed(0)} KM / vehicle daily`)}
@@ -350,7 +350,7 @@ export const SmartVehicleTracking: React.FC<SmartVehicleTrackingProps> = ({
                 </div>
                 <div className="p-2.5 bg-slate-800/60 rounded-xl border border-slate-700/60">
                   <span className="text-slate-400 block text-[10px]">{tx('العداد الحالي الفعلي', 'Current Odometer')}</span>
-                  <span className="font-bold text-white font-mono">{activeItem.vehicle.currentOdometer.toLocaleString()} {t('km')}</span>
+                  <span className="font-bold text-white font-mono">{Number(activeItem.vehicle.currentOdometer || 0).toLocaleString()} {t('km')}</span>
                 </div>
               </div>
 
@@ -595,13 +595,13 @@ export const SmartVehicleTracking: React.FC<SmartVehicleTrackingProps> = ({
                 <div>
                   <span className="text-slate-400 text-[10px] block">{tx('القراءة السابقة المسجلة', 'Previous Recorded')}</span>
                   <span className="font-mono font-bold text-slate-800 text-sm">
-                    {selectedVehicleForOdo.currentOdometer.toLocaleString()} {t('km')}
+                    {Number(selectedVehicleForOdo.currentOdometer || 0).toLocaleString()} {t('km')}
                   </span>
                 </div>
                 <div className="text-end">
                   <span className="text-slate-400 text-[10px] block">{tx('فارق المسافة المقطوعة', 'Distance Delta')}</span>
                   <span className="font-mono font-black text-emerald-600 text-sm">
-                    +{Math.max(0, newOdometerValue - selectedVehicleForOdo.currentOdometer).toLocaleString()} {t('km')}
+                    +{Math.max(0, newOdometerValue - Number(selectedVehicleForOdo.currentOdometer || 0)).toLocaleString()} {t('km')}
                   </span>
                 </div>
               </div>

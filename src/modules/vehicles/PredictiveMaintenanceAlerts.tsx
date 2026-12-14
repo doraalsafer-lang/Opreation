@@ -393,11 +393,11 @@ export const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsPr
                     }`}
                   >
                     {isOverdue
-                      ? tx(`تأخير: ${Math.abs(alert.remainingKm).toLocaleString()} كم`, `Overdue: ${Math.abs(alert.remainingKm).toLocaleString()} KM`)
+                      ? tx(`تأخير: ${Math.abs(Number(alert.remainingKm || 0)).toLocaleString()} كم`, `Overdue: ${Math.abs(Number(alert.remainingKm || 0)).toLocaleString()} KM`)
                       : isCritical
-                      ? tx(`حرج: متبقي ${alert.remainingKm.toLocaleString()} كم`, `Critical: ${alert.remainingKm.toLocaleString()} KM left`)
+                      ? tx(`حرج: متبقي ${Number(alert.remainingKm || 0).toLocaleString()} كم`, `Critical: ${Number(alert.remainingKm || 0).toLocaleString()} KM left`)
                       : isApproaching
-                      ? tx(`متبقي ${alert.remainingKm.toLocaleString()} كم`, `${alert.remainingKm.toLocaleString()} KM left`)
+                      ? tx(`متبقي ${Number(alert.remainingKm || 0).toLocaleString()} كم`, `${Number(alert.remainingKm || 0).toLocaleString()} KM left`)
                       : tx('سليمة', 'Healthy')}
                   </span>
                 </div>
@@ -406,10 +406,10 @@ export const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsPr
                 <div className="space-y-1.5 p-3 bg-white/80 rounded-2xl border border-slate-200/80">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500 font-mono">
-                      {tx('العداد الحالي:', 'Current:')} <strong className="text-slate-900">{alert.currentOdometer.toLocaleString()} {t('km')}</strong>
+                      {tx('العداد الحالي:', 'Current:')} <strong className="text-slate-900">{Number(alert.currentOdometer || 0).toLocaleString()} {t('km')}</strong>
                     </span>
                     <span className="text-slate-500 font-mono">
-                      {tx('الموعد المستهدف:', 'Target:')} <strong className="text-indigo-600">{alert.nextServiceOdometer.toLocaleString()} {t('km')}</strong>
+                      {tx('الموعد المستهدف:', 'Target:')} <strong className="text-indigo-600">{Number(alert.nextServiceOdometer || 0).toLocaleString()} {t('km')}</strong>
                     </span>
                   </div>
 
@@ -429,7 +429,7 @@ export const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsPr
                   </div>
 
                   <div className="flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                    <span>{tx(`آخر صيانة: ${alert.lastServiceOdometer.toLocaleString()} كم`, `Last: ${alert.lastServiceOdometer.toLocaleString()} KM`)}</span>
+                    <span>{tx(`آخر صيانة: ${Number(alert.lastServiceOdometer || 0).toLocaleString()} كم`, `Last: ${Number(alert.lastServiceOdometer || 0).toLocaleString()} KM`)}</span>
                     <span>
                       {alert.remainingKm > 0
                         ? tx(`الموعد المتوقع: خلال ~${alert.estimatedDaysRemaining} يوم`, `Est. Date: in ~${alert.estimatedDaysRemaining} days`)
@@ -511,11 +511,11 @@ export const PredictiveMaintenanceAlerts: React.FC<PredictiveMaintenanceAlertsPr
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 grid grid-cols-2 gap-2">
                 <div>
                   <span className="text-slate-400 text-[10px] block">{tx('العداد الحالي للمركبة', 'Vehicle Odometer')}</span>
-                  <span className="font-mono font-bold text-slate-800 text-sm">{selectedAlertForMaint.currentOdometer.toLocaleString()} {t('km')}</span>
+                  <span className="font-mono font-bold text-slate-800 text-sm">{Number(selectedAlertForMaint.currentOdometer || 0).toLocaleString()} {t('km')}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 text-[10px] block">{tx('الموعد الدوري المستهدف', 'Target Service KM')}</span>
-                  <span className="font-mono font-bold text-indigo-600 text-sm">{selectedAlertForMaint.nextServiceOdometer.toLocaleString()} {t('km')}</span>
+                  <span className="font-mono font-bold text-indigo-600 text-sm">{Number(selectedAlertForMaint.nextServiceOdometer || 0).toLocaleString()} {t('km')}</span>
                 </div>
               </div>
 

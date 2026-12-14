@@ -229,11 +229,11 @@ export const VehicleShiftManager: React.FC<VehicleShiftManagerProps> = ({
       render: (s) => (
         <div className="space-y-0.5 font-mono text-xs">
           <span className="text-slate-700 block">
-            البدء: <strong>{s.startOdometer?.toLocaleString() || 0}</strong> كم
+            البدء: <strong>{Number(s.startOdometer || 0).toLocaleString()}</strong> كم
           </span>
           {s.endOdometer ? (
             <span className="text-emerald-700 font-bold block">
-              التسليم: {s.endOdometer.toLocaleString()} كم ({s.endOdometer - (s.startOdometer || 0)} كم مقطوعة)
+              التسليم: {Number(s.endOdometer || 0).toLocaleString()} كم ({Number(s.endOdometer || 0) - Number(s.startOdometer || 0)} كم مقطوعة)
             </span>
           ) : (
             <span className="text-slate-400 text-[10px] block">

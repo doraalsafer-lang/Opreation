@@ -265,7 +265,7 @@ export const VehicleList: React.FC = () => {
       sortable: true,
       render: (v) => (
         <span className="font-mono font-bold text-slate-700">
-          {v.currentOdometer.toLocaleString()} {t('km')}
+          {Number(v.currentOdometer || 0).toLocaleString()} {t('km')}
         </span>
       ),
     },

@@ -101,7 +101,7 @@ export const AssetConsumptionAnalytics: React.FC<AssetConsumptionAnalyticsProps>
       sortable: true,
       render: (log) => (
         <span className="font-mono font-bold text-xs text-slate-900">
-          {log.odometer.toLocaleString()} {t('km')}
+          {Number(log.odometer || 0).toLocaleString()} {t('km')}
         </span>
       ),
     },
@@ -146,7 +146,7 @@ export const AssetConsumptionAnalytics: React.FC<AssetConsumptionAnalyticsProps>
             <Gauge className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-2xl font-black text-slate-900 font-mono">
-            {totalFleetKm.toLocaleString()} <span className="text-xs text-slate-500">{t('km')}</span>
+            {Number(totalFleetKm || 0).toLocaleString()} <span className="text-xs text-slate-500">{t('km')}</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1">
             {tx('المسافة التراكمية لجميع مركبات الأسطول', 'Cumulative distance of all vehicles')}
@@ -172,7 +172,7 @@ export const AssetConsumptionAnalytics: React.FC<AssetConsumptionAnalyticsProps>
             <Flame className="w-4 h-4 text-amber-600" />
           </div>
           <div className="text-2xl font-black text-amber-700 font-mono">
-            {totalFleetFuelCost.toLocaleString()} <span className="text-xs text-slate-500">{t('sar')}</span>
+            {Number(totalFleetFuelCost || 0).toLocaleString()} <span className="text-xs text-slate-500">{t('sar')}</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1">
             {tx(`${fuelRecords.length} عملية تعبئة مسجلة بالشرائح`, `${fuelRecords.length} fuel chip transactions`)}
@@ -185,7 +185,7 @@ export const AssetConsumptionAnalytics: React.FC<AssetConsumptionAnalyticsProps>
             <TrendingUp className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-black text-blue-700 font-mono">
-            {totalFleetMaintCost.toLocaleString()} <span className="text-xs text-slate-500">{t('sar')}</span>
+            {Number(totalFleetMaintCost || 0).toLocaleString()} <span className="text-xs text-slate-500">{t('sar')}</span>
           </div>
           <div className="text-[10px] text-slate-400 mt-1">
             {tx(`${maintenanceRecords.length} أمر صيانة منفذ وموثق`, `${maintenanceRecords.length} maintenance orders`)}
@@ -224,7 +224,7 @@ export const AssetConsumptionAnalytics: React.FC<AssetConsumptionAnalyticsProps>
               <div className="pt-1 border-t border-slate-200/60 space-y-1 text-[11px] font-mono">
                 <div className="flex justify-between text-slate-600">
                   <span className="font-sans text-slate-400 text-[10px]">{tx('العداد:', 'Odo:')}</span>
-                  <strong className="text-slate-900">{vehicle.currentOdometer.toLocaleString()} {t('km')}</strong>
+                  <strong className="text-slate-900">{Number(vehicle.currentOdometer || 0).toLocaleString()} {t('km')}</strong>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span className="font-sans text-slate-400 text-[10px]">{tx('المسافة/يوم:', 'Daily:')}</span>
