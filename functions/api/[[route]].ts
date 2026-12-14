@@ -1050,6 +1050,129 @@ function filterDatabaseData(data: Record<string, unknown>, columns: Set<string>)
   );
 }
 
+async function syncDriverDocumentArchive(
+  db: D1Database,
+  driverId: string,
+  driverData: Record<string, unknown>,
+  uploadedById: string,
+): Promise<void> {
+  await ensureRuntimeTables(db, 'documents');
+  const columns = await getTableColumns(db, 'documents');
+  if (columns.size === 0) return;
+  const now = new Date().toISOString();
+  const name = typeof driverData.fullName === 'string' ? driverData.fullName : 'كابتن';
+  const iqamaNumber = typeof driverData.iqamaNumber === 'string' ? driverData.iqamaNumber : '';
+  const licenseNumber = typeof driverData.licenseNumber === 'string' ? driverData.licenseNumber : '';
+  const items: Array<{ field: string; type: string; title: string; expiry: unknown }> = [
+    { field: 'iqamaDocUrl', type: 'iqama', title: `هوية السائق: ${name}`, expiry: driverData.iqamaExpiryDate || '' },
+    { field: 'licenseDocUrl', type: 'driver_license', title: `رخصة قيادة: ${name}`, expiry: driverData.licenseExpiryDate || '' },
+    { field: 'medicalDocUrl', type: 'medical_check', title: `فحص طبي: ${name}`, expiry: '' },
+    { field: 'contractDocUrl', type: 'contract', title: `عقد عمل: ${name}`, expiry: '' },
+    { field: 'photoUrl', type: 'personal_photo', title: `صورة شخصية: ${name}`, expiry: '' },
+    { field: 'driverCardDocUrl', type: 'driver_card', title: `بطاقة سائق (الهيئة): ${name}`, expiry: '' },
+    { field: 'operationCardDocUrl', type: 'operation_card', title: `بطاقة تشغيل: ${name}`, expiry: '' },
+  ];
+  const statements: D1PreparedStatement[] = [];
+
+  for (const item of items) {
+    const id = `doc_drv_${driverId}_${item.type}`;
+    const fileUrl = typeof driverData[item.field] === 'string' ? driverData[item.field] as string : '';
+    if (!fileUrl) {
+      statements.push(db.prepare('DELETE FROM documents WHERE id = ?').bind(id));
+      continue;
+    }
+    const documentData: Record<string, unknown> = {
+      id,
+      title: item.title,
+      category: 'drivers',
+      docType: item.type,
+      documentType: item.type,
+      ownerType: 'driver',
+      ownerId: driverId,
+      entityType: 'driver',
+      entityId: driverId,
+      referenceNumber: item.type === 'driver_license' ? licenseNumber : iqamaNumber,
+      fileUrl,
+      expiryDate: typeof item.expiry === 'string' ? item.expiry : '',
+      status: 'active',
+      uploadedById,
+      department: 'العمليات الميدانية',
+      notes: `أرشفة آلية للكابتن: ${name}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const safeData = filterDatabaseData(documentData, columns);
+    const keys = Object.keys(safeData);
+    const updateKeys = keys.filter((key) => key !== 'id' && key !== 'createdAt');
+    statements.push(
+      db.prepare(
+        `INSERT INTO documents (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})
+         ON CONFLICT("id") DO UPDATE SET ${updateKeys.map((key) => `"${key}" = excluded."${key}"`).join(', ')}`
+      ).bind(...keys.map((key) => safeData[key]))
+    );
+  }
+
+  let customDocs: unknown = driverData.customDocs;
+  if (typeof customDocs === 'string') {
+    try {
+      customDocs = JSON.parse(customDocs);
+    } catch {
+      customDocs = [];
+    }
+  }
+  if (Array.isArray(customDocs)) {
+    const customPrefix = `doc_drv_${driverId}_custom_`;
+    if (columns.has('id') && columns.has('ownerId')) {
+      statements.push(
+        db.prepare(
+          'DELETE FROM documents WHERE ownerId = ? AND substr(id, 1, ?) = ?'
+        ).bind(driverId, customPrefix.length, customPrefix)
+      );
+    }
+    for (const rawDoc of customDocs) {
+      if (!rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) continue;
+      const doc = rawDoc as Record<string, unknown>;
+      const fileUrl = typeof doc.fileUrl === 'string' ? doc.fileUrl : '';
+      if (!fileUrl) continue;
+      const customId = typeof doc.id === 'string' && doc.id.trim()
+        ? doc.id.trim()
+        : `custom-${crypto.randomUUID()}`;
+      const id = `doc_drv_${driverId}_custom_${customId}`;
+      const documentData: Record<string, unknown> = {
+        id,
+        title: typeof doc.title === 'string' && doc.title.trim() ? doc.title.trim() : 'مستند إضافي',
+        category: 'drivers',
+        docType: 'other',
+        documentType: 'other',
+        ownerType: 'driver',
+        ownerId: driverId,
+        entityType: 'driver',
+        entityId: driverId,
+        referenceNumber: iqamaNumber,
+        fileUrl,
+        expiryDate: '',
+        status: 'active',
+        uploadedById,
+        department: 'العمليات الميدانية',
+        notes: typeof doc.notes === 'string' ? doc.notes : `مستند إضافي للكابتن: ${name}`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const safeData = filterDatabaseData(documentData, columns);
+      const keys = Object.keys(safeData);
+      const updateKeys = keys.filter((key) => key !== 'id' && key !== 'createdAt');
+      statements.push(
+        db.prepare(
+          `INSERT INTO documents (${keys.map((key) => `"${key}"`).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})
+           ON CONFLICT("id") DO UPDATE SET ${updateKeys.map((key) => `"${key}" = excluded."${key}"`).join(', ')}`
+        ).bind(...keys.map((key) => safeData[key]))
+      );
+    }
+  }
+
+  if (statements.length > 0) await db.batch(statements);
+}
+
 function validFuelPeriod(record: Record<string, unknown>): boolean {
   const { periodStart, periodEnd, date } = record;
   if (!periodStart && !periodEnd) return true;
@@ -1996,6 +2119,12 @@ export async function onRequestPost(context: any): Promise<Response> {
       ).bind(...values).run();
     }
 
+    if (realTable === 'drivers' && ['fullName', 'iqamaNumber', 'photoUrl', 'iqamaDocUrl', 'licenseDocUrl',
+      'medicalDocUrl', 'contractDocUrl', 'driverCardDocUrl', 'operationCardDocUrl', 'customDocs'].some((field) =>
+        Object.prototype.hasOwnProperty.call(body, field))) {
+      await syncDriverDocumentArchive(db, id, body, authUser.id);
+    }
+
     return jsonResponse({ success: true, id, data: safeData }, 201);
   } catch (err) {
     return apiErrorResponse(subPath, err);
@@ -2491,6 +2620,13 @@ export async function onRequestPut(context: any): Promise<Response> {
     }
     if (realTable === 'fuel_chips' && (updateResult.meta?.changes || 0) === 0) {
       return jsonResponse({ error: 'تغيرت البطاقة أو توجد سجلات قديمة تتطلب مراجعة رصيدها قبل تغيير المندوب' }, 409);
+    }
+
+    if (realTable === 'drivers' && ['fullName', 'iqamaNumber', 'photoUrl', 'iqamaDocUrl', 'licenseDocUrl',
+      'medicalDocUrl', 'contractDocUrl', 'driverCardDocUrl', 'operationCardDocUrl', 'customDocs'].some((field) =>
+        Object.prototype.hasOwnProperty.call(body, field))) {
+      const currentDriver = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(targetId).first<Record<string, unknown>>();
+      await syncDriverDocumentArchive(db, targetId, { ...currentDriver, ...body }, authUser.id);
     }
 
     return jsonResponse({ success: true, id: targetId });
