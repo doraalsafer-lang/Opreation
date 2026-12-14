@@ -49,6 +49,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
   const [phone, setPhone] = useState('');
   const [riderId, setRiderId] = useState('');
   const [nationality, setNationality] = useState('سعودي');
+  const [gender, setGender] = useState('');
   const [birthDate, setBirthDate] = useState('1995-01-01');
   const [iqamaExpiryDate, setIqamaExpiryDate] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
@@ -101,6 +102,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
       setPhone(initialData.phone || '');
       setRiderId(initialData.riderId || '');
       setNationality(initialData.nationality || 'سعودي');
+      setGender(initialData.gender || '');
       setBirthDate(initialData.birthDate || '1995-01-01');
       setIqamaExpiryDate(initialData.iqamaExpiryDate || '');
       setLicenseNumber(initialData.licenseNumber || '');
@@ -136,6 +138,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
       setPhone('+966 5');
       setRiderId('');
       setNationality('سعودي');
+      setGender('');
       setBirthDate('1995-01-01');
       setIqamaExpiryDate('2027-06-30');
       setLicenseNumber('');
@@ -170,6 +173,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
       phone,
       riderId: riderId.trim(),
       nationality,
+      gender,
       birthDate,
       iqamaExpiryDate,
       licenseNumber,
@@ -328,6 +332,18 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
                   onChange={(e) => setBirthDate(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white outline-hidden"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">الجنس</label>
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white outline-hidden"
+                >
+                  <option value="">غير محدد</option>
+                  <option value="ذكر">ذكر</option>
+                  <option value="أنثى">أنثى</option>
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">تاريخ انتهاء الإقامة *</label>

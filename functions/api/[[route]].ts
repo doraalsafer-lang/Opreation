@@ -260,7 +260,7 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       fuelType TEXT, notes TEXT, createdAt TEXT, updatedAt TEXT
     )`,
     drivers: `CREATE TABLE IF NOT EXISTS drivers (
-      id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, riderId TEXT, phone TEXT, nationality TEXT, birthDate TEXT,
+      id TEXT PRIMARY KEY, fullName TEXT, iqamaNumber TEXT, riderId TEXT, phone TEXT, nationality TEXT, gender TEXT, birthDate TEXT,
       iqamaExpiryDate TEXT, licenseNumber TEXT, licenseType TEXT, licenseExpiryDate TEXT, address TEXT,
       photoUrl TEXT, avatar TEXT, iqamaDocUrl TEXT, licenseDocUrl TEXT, medicalDocUrl TEXT,
       contractDocUrl TEXT, driverCardDocUrl TEXT, operationCardDocUrl TEXT, customDocs TEXT,
@@ -473,31 +473,36 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
   }
   if (table === 'drivers') {
     const columns = await getTableColumns(db, 'drivers');
-    for (const [column, type] of Object.entries({ bankIban: 'TEXT', bankName: 'TEXT' })) {
+    const requiredDriverColumns: Record<string, string> = {
+      gender: 'TEXT',
+      birthDate: 'TEXT',
+      nationality: 'TEXT',
+      riderId: 'TEXT',
+      iqamaDocUrl: 'TEXT',
+      licenseDocUrl: 'TEXT',
+      medicalDocUrl: 'TEXT',
+      contractDocUrl: 'TEXT',
+      driverCardDocUrl: 'TEXT',
+      operationCardDocUrl: 'TEXT',
+      customDocs: 'TEXT',
+      basicSalary: 'REAL',
+      orderCommissionRate: 'REAL',
+      bankIban: 'TEXT',
+      bankName: 'TEXT',
+      employmentType: 'TEXT',
+    };
+    for (const [column, type] of Object.entries(requiredDriverColumns)) {
       if (columns.size > 0 && !columns.has(column)) {
         try {
           await db.prepare(`ALTER TABLE drivers ADD COLUMN "${column}" ${type}`).run();
         } catch (error) {
-          // Banking fields are optional UI metadata; do not block the essential
-          // employment classification migration on legacy/test D1 adapters.
+          if (column === 'employmentType') {
+            if (!(await getTableColumns(db, 'drivers')).has('employmentType')) throw error;
+          }
+          // Optional legacy metadata must not prevent the rest of the driver schema
+          // or core profile fields from initializing.
           void error;
         }
-      }
-    }
-    if (columns.size > 0 && !columns.has('riderId')) {
-      try {
-        await db.prepare('ALTER TABLE drivers ADD COLUMN "riderId" TEXT').run();
-      } catch (error) {
-        // riderId is an optional 3PL identifier; keep the core driver migration usable
-        // if an older or test D1 connection rejects this column alteration.
-        void error;
-      }
-    }
-    if (columns.size > 0 && !columns.has('employmentType')) {
-      try {
-        await db.prepare('ALTER TABLE drivers ADD COLUMN "employmentType" TEXT').run();
-      } catch (error) {
-        if (!(await getTableColumns(db, 'drivers')).has('employmentType')) throw error;
       }
     }
     return;
@@ -866,6 +871,31 @@ async function ensureOfficialLettersTable(db: D1Database): Promise<void> {
 async function getTableColumns(db: D1Database, table: string): Promise<Set<string>> {
   const result = await db.prepare(`PRAGMA table_info("${table}")`).all<{ name: string }>();
   return new Set((result.results || []).map((column) => column.name));
+}
+
+async function ensurePayloadColumns(db: D1Database, table: string, payload: Record<string, unknown> | Record<string, unknown>[]): Promise<void> {
+  const records = Array.isArray(payload) ? payload : [payload];
+  const columns = await getTableColumns(db, table);
+  if (columns.size === 0) throw new Error(`جدول ${table} غير موجود أو بلا أعمدة`);
+
+  for (const record of records) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
+    for (const [column, value] of Object.entries(record)) {
+      if (
+        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(column) ||
+        ['id', 'createdAt', 'updatedAt'].includes(column) ||
+        columns.has(column) ||
+        value === undefined
+      ) continue;
+      let type = 'TEXT';
+      if (typeof value === 'boolean') type = 'INTEGER';
+      else if (typeof value === 'number' && Number.isFinite(value)) {
+        type = Number.isInteger(value) ? 'INTEGER' : 'REAL';
+      }
+      await db.prepare(`ALTER TABLE "${table}" ADD COLUMN "${column}" ${type}`).run();
+      columns.add(column);
+    }
+  }
 }
 
 function getReadColumnExpression(table: string, column: string): string {
@@ -1615,6 +1645,7 @@ export async function onRequestPost(context: any): Promise<Response> {
         return jsonResponse({ error: 'يسمح بأرشفة مستندات عقود الفريلانسر المرتبطة فقط' }, 403);
       }
 
+      await ensurePayloadColumns(db, 'documents', body.documents as Record<string, unknown>[]);
       const columns = await getTableColumns(db, 'documents');
       if (!columns.has('id')) throw new Error('جدول المستندات لا يحتوي على معرف');
       const now = new Date().toISOString();
@@ -1812,6 +1843,7 @@ export async function onRequestPost(context: any): Promise<Response> {
       createdAt: typeof body.createdAt === 'string' ? body.createdAt : now,
       updatedAt: now,
     };
+    await ensurePayloadColumns(db, realTable, data);
     const columns = await getTableColumns(db, realTable);
     if (columns.size === 0) throw new Error(`جدول ${realTable} غير موجود أو بلا أعمدة`);
     const safeData = filterDatabaseData(data, columns);
@@ -2249,6 +2281,7 @@ export async function onRequestPut(context: any): Promise<Response> {
         body.approvedAt = null;
       }
     }
+    await ensurePayloadColumns(db, realTable, { ...body, updatedAt: new Date().toISOString() });
     const columns = await getTableColumns(db, realTable);
     if (columns.size === 0) throw new Error(`جدول ${realTable} غير موجود أو بلا أعمدة`);
     const safeData = filterDatabaseData({ ...body, updatedAt: new Date().toISOString() }, columns);

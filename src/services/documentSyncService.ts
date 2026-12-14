@@ -288,7 +288,27 @@ export async function syncDriverDocuments(
         department: 'العمليات الميدانية',
         notes: `أرشفة آلية للكابتن: ${driverData.fullName || ''}`,
       }));
-    await upsertArchiveDocuments(archiveDocuments);
+    const customArchiveDocuments = (driverData.customDocs || [])
+      .filter((doc) => doc.fileUrl)
+      .map((doc) => ({
+        id: `doc_drv_${driverId}_custom_${doc.id}`,
+        title: doc.title || 'مستند إضافي',
+        category: 'drivers',
+        docType: 'other',
+        documentType: 'other',
+        ownerType: 'driver',
+        ownerId: driverId,
+        entityType: 'driver',
+        entityId: driverId,
+        referenceNumber: driverData.iqamaNumber || '',
+        fileUrl: doc.fileUrl,
+        expiryDate: '',
+        status: 'active',
+        uploadedById,
+        department: 'العمليات الميدانية',
+        notes: doc.notes || `مستند إضافي للكابتن: ${driverData.fullName || ''}`,
+      }));
+    await upsertArchiveDocuments([...archiveDocuments, ...customArchiveDocuments]);
     notifyArchiveUpdated();
   } catch (error) {
     console.error('[syncDriverDocuments] Failed to sync driver documents:', error);

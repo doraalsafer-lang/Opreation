@@ -60,6 +60,7 @@ export interface Driver {
   riderId?: string;
   phone: string;
   nationality: string;
+  gender?: string;
   birthDate?: string;
   iqamaExpiryDate: string;
   licenseNumber: string;
