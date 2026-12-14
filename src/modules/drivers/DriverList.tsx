@@ -83,6 +83,11 @@ export const DriverList: React.FC = () => {
       await syncDriverDocuments(editingDriver.id, data, currentUser?.id);
 
       const mergedDriver: Driver = { ...editingDriver, ...data } as Driver;
+      setDrivers((previous) =>
+        previous.map((driver) => driver.id === editingDriver.id ? mergedDriver : driver)
+      );
+      const refreshed = await fetchCollection<Driver>('drivers', undefined, { forceRefresh: true });
+      setDrivers(refreshed);
       await syncDriverIdlePlatformsToFreelancerPool(mergedDriver);
 
       await logAuditAction(
@@ -98,6 +103,9 @@ export const DriverList: React.FC = () => {
       await syncDriverDocuments(id, data, currentUser?.id);
 
       const newDriver: Driver = { id, ...data } as Driver;
+      setDrivers((previous) => [newDriver, ...previous.filter((driver) => driver.id !== id)]);
+      const refreshed = await fetchCollection<Driver>('drivers', undefined, { forceRefresh: true });
+      setDrivers(refreshed);
       await syncDriverIdlePlatformsToFreelancerPool(newDriver);
 
       await logAuditAction(
