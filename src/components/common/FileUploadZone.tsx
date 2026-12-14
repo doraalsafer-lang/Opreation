@@ -29,12 +29,12 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
 }) => {
   const { tx } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const processingRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [fileName, setFileName] = useState<string>('');
   const [fileSize, setFileSize] = useState<number>(0);
   const [error, setError] = useState<string>('');
-  const [localPreview, setLocalPreview] = useState<string>('');
 
   const defaultSublabel = tx(
     'اسحب الملف هنا أو انقر للاختيار (PNG, JPG, PDF بحد أقصى 5 م.ب)',
@@ -42,6 +42,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
   );
 
   const handleProcessFile = async (file: File) => {
+    if (processingRef.current) return;
     setError('');
     if (file.size > maxSizeMB * 1024 * 1024) {
       setError(
@@ -53,6 +54,14 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
       return;
     }
 
+    processingRef.current = true;
+    const form = fileInputRef.current?.form;
+    const blockSubmit = (event: Event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      window.alert(tx('يرجى انتظار انتهاء رفع الملف قبل الحفظ.', 'Please wait for the file upload to finish before saving.'));
+    };
+    form?.addEventListener('submit', blockSubmit, true);
     try {
       setIsProcessing(true);
       setFileName(file.name);
@@ -61,32 +70,27 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
       if (asDataUrl) {
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.onload = () => typeof reader.result === 'string' && reader.result
+            ? resolve(reader.result)
+            : reject(new Error('تعذر قراءة الملف'));
           reader.onerror = () => reject(reader.error || new Error('تعذر قراءة الملف'));
           reader.readAsDataURL(file);
         });
         onChange(dataUrl, file.name);
-        setLocalPreview('');
         return;
-      }
-
-      if (file.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = () => setLocalPreview(typeof reader.result === 'string' ? reader.result : '');
-        reader.readAsDataURL(file);
       }
 
       const uploadedFile = await uploadFileToR2(file);
       onChange(uploadedFile.fileUrl, file.name);
-      setLocalPreview('');
-    } catch (err: any) {
-      setLocalPreview('');
+    } catch (err: unknown) {
       console.error('File process error:', err);
       setError(err instanceof Error ? err.message : tx(
         'حدث خطأ أثناء معالجة الملف. يرجى تجربة ملف آخر.',
         'An error occurred while processing the file. Please try another file.'
       ));
     } finally {
+      form?.removeEventListener('submit', blockSubmit, true);
+      processingRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -109,8 +113,8 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
 
   const handleClear = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (processingRef.current) return;
     onChange('');
-    setLocalPreview('');
     setFileName('');
     setFileSize(0);
     setError('');
@@ -119,7 +123,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
     }
   };
 
-  const displayValue = value || localPreview;
+  const displayValue = value;
   const hasImagePreview = displayValue && isImageData(displayValue);
 
   return (
@@ -130,7 +134,12 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
         </label>
       )}
 
-      {displayValue ? (
+      {isProcessing ? (
+        <div className={`flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-600 ${previewHeight}`} role="status">
+          <Loader2 className="w-6 h-6 animate-spin mb-2" />
+          <span className="text-xs font-bold">{tx('جارٍ رفع الملف، يرجى الانتظار...', 'Uploading file, please wait...')}</span>
+        </div>
+      ) : displayValue ? (
         <div className={`relative rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 p-2 group transition-all hover:border-slate-300 ${previewHeight}`}>
           {hasImagePreview ? (
             <div className="w-full h-full flex items-center justify-center relative bg-slate-900/5 rounded-xl overflow-hidden">
@@ -188,24 +197,17 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
               : 'border-slate-300 hover:border-slate-400 bg-slate-50/60 hover:bg-slate-50'
           } ${previewHeight}`}
         >
-          {isProcessing ? (
-            <div className="flex flex-col items-center justify-center text-slate-600">
-              <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mb-2" />
-              <span className="text-xs font-bold">{tx('جاري ضغط ومعالجة الملف...', 'Compressing and processing file...')}</span>
+          <div className="flex flex-col items-center justify-center text-center">
+            <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 mb-2 shadow-xs group-hover:scale-105 transition-transform">
+              {isImageOnly ? <ImageIcon className="w-5 h-5 text-slate-500" /> : <Upload className="w-5 h-5 text-slate-500" />}
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center text-center">
-              <div className="w-10 h-10 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 mb-2 shadow-xs group-hover:scale-105 transition-transform">
-                {isImageOnly ? <ImageIcon className="w-5 h-5 text-slate-500" /> : <Upload className="w-5 h-5 text-slate-500" />}
-              </div>
-              <p className="text-xs font-bold text-slate-800">
-                {tx('انقر للاختيار أو اسحب المستند هنا', 'Click to upload or drag and drop file here')}
-              </p>
-              <p className="text-[10px] text-slate-400 mt-1 max-w-xs leading-relaxed">
-                {sublabel || defaultSublabel}
-              </p>
-            </div>
-          )}
+            <p className="text-xs font-bold text-slate-800">
+              {tx('انقر للاختيار أو اسحب المستند هنا', 'Click to upload or drag and drop file here')}
+            </p>
+            <p className="text-[10px] text-slate-400 mt-1 max-w-xs leading-relaxed">
+              {sublabel || defaultSublabel}
+            </p>
+          </div>
         </div>
       )}
 
@@ -219,6 +221,7 @@ export const FileUploadZone: React.FC<FileUploadZoneProps> = ({
         ref={fileInputRef}
         type="file"
         accept={accept}
+        disabled={isProcessing}
         onChange={onFileSelect}
         className="hidden"
       />

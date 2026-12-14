@@ -1,4 +1,4 @@
-import { apiFetch } from '../services/dataService';
+import { apiFetch, appendSessionToken } from '../services/dataService';
 
 /**
  * Enterprise File & Image Utilities
@@ -81,7 +81,7 @@ export function isImageData(url?: string): boolean {
  */
 export function downloadFile(url: string, filename: string) {
   const link = document.createElement('a');
-  link.href = url;
+  link.href = appendSessionToken(url);
   link.download = filename;
   document.body.appendChild(link);
   link.click();

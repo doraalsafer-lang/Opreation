@@ -84,6 +84,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
   >([]);
 
   const [loading, setLoading] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     async function loadOptions() {
@@ -96,6 +97,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
   }, []);
 
   useEffect(() => {
+    setSaveError('');
     if (initialData) {
       setFullName(initialData.fullName || '');
       setIqamaNumber(initialData.iqamaNumber || '');
@@ -167,40 +169,47 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    await onSubmit({
-      fullName,
-      iqamaNumber,
-      phone,
-      riderId: riderId.trim(),
-      nationality,
-      gender,
-      birthDate,
-      iqamaExpiryDate,
-      licenseNumber,
-      licenseType,
-      licenseExpiryDate,
-      address,
-      platformId,
-      primaryPlatform,
-      assignedVehicleId,
-      status,
-      startDate,
-      notes,
-      basicSalary: Number(basicSalary),
-      orderCommissionRate: Number(orderCommissionRate),
-      bankIban,
-      bankName,
-      ...(initialData?.legacyPhotoOmitted && !photoUrl ? {} : { photoUrl, avatar: photoUrl }),
-      iqamaDocUrl,
-      licenseDocUrl,
-      medicalDocUrl,
-      contractDocUrl,
-      driverCardDocUrl,
-      operationCardDocUrl,
-      customDocs,
-    });
-    setLoading(false);
-    onClose();
+    setSaveError('');
+    try {
+      await onSubmit({
+        fullName,
+        iqamaNumber,
+        phone,
+        riderId: riderId.trim(),
+        nationality,
+        gender,
+        birthDate,
+        iqamaExpiryDate,
+        licenseNumber,
+        licenseType,
+        licenseExpiryDate,
+        address,
+        platformId,
+        primaryPlatform,
+        assignedVehicleId,
+        status,
+        startDate,
+        notes,
+        basicSalary: Number(basicSalary),
+        orderCommissionRate: Number(orderCommissionRate),
+        bankIban,
+        bankName,
+        ...(initialData?.legacyPhotoOmitted && !photoUrl ? {} : { photoUrl, avatar: photoUrl }),
+        iqamaDocUrl,
+        licenseDocUrl,
+        medicalDocUrl,
+        contractDocUrl,
+        driverCardDocUrl,
+        operationCardDocUrl,
+        customDocs,
+      });
+      onClose();
+    } catch (error) {
+      console.error('Driver save failed:', error);
+      setSaveError(error instanceof Error ? error.message : tx('تعذر حفظ بيانات السائق', 'Could not save driver'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const attachedDocsCount = [
@@ -711,6 +720,7 @@ export const DriverFormModal: React.FC<DriverFormModalProps> = ({
           </div>
         )}
 
+        {saveError && <p role="alert" className="text-xs font-semibold text-rose-700">{saveError}</p>}
         <div className="flex items-center justify-between pt-3 border-t border-slate-100">
           <div className="text-[11px] text-slate-400">
             {activeFormTab === 'info' ? (

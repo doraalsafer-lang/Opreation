@@ -1058,7 +1058,9 @@ async function syncDriverDocumentArchive(
 ): Promise<void> {
   await ensureRuntimeTables(db, 'documents');
   const columns = await getTableColumns(db, 'documents');
-  if (columns.size === 0) return;
+  if (!columns.has('id') || !columns.has('fileUrl') || !columns.has('ownerId')) {
+    throw new Error('تعذر مزامنة مستندات السائق: جدول المستندات غير مكتمل');
+  }
   const now = new Date().toISOString();
   const name = typeof driverData.fullName === 'string' ? driverData.fullName : 'كابتن';
   const iqamaNumber = typeof driverData.iqamaNumber === 'string' ? driverData.iqamaNumber : '';
@@ -1077,10 +1079,7 @@ async function syncDriverDocumentArchive(
   for (const item of items) {
     const id = `doc_drv_${driverId}_${item.type}`;
     const fileUrl = typeof driverData[item.field] === 'string' ? driverData[item.field] as string : '';
-    if (!fileUrl) {
-      statements.push(db.prepare('DELETE FROM documents WHERE id = ?').bind(id));
-      continue;
-    }
+    if (!fileUrl) continue;
     const documentData: Record<string, unknown> = {
       id,
       title: item.title,
@@ -1114,21 +1113,10 @@ async function syncDriverDocumentArchive(
 
   let customDocs: unknown = driverData.customDocs;
   if (typeof customDocs === 'string') {
-    try {
-      customDocs = JSON.parse(customDocs);
-    } catch {
-      customDocs = [];
-    }
+    if (customDocs.trim()) customDocs = JSON.parse(customDocs);
+    else customDocs = [];
   }
   if (Array.isArray(customDocs)) {
-    const customPrefix = `doc_drv_${driverId}_custom_`;
-    if (columns.has('id') && columns.has('ownerId')) {
-      statements.push(
-        db.prepare(
-          'DELETE FROM documents WHERE ownerId = ? AND substr(id, 1, ?) = ?'
-        ).bind(driverId, customPrefix.length, customPrefix)
-      );
-    }
     for (const rawDoc of customDocs) {
       if (!rawDoc || typeof rawDoc !== 'object' || Array.isArray(rawDoc)) continue;
       const doc = rawDoc as Record<string, unknown>;
@@ -2122,7 +2110,12 @@ export async function onRequestPost(context: any): Promise<Response> {
     if (realTable === 'drivers' && ['fullName', 'iqamaNumber', 'photoUrl', 'iqamaDocUrl', 'licenseDocUrl',
       'medicalDocUrl', 'contractDocUrl', 'driverCardDocUrl', 'operationCardDocUrl', 'customDocs'].some((field) =>
         Object.prototype.hasOwnProperty.call(body, field))) {
-      await syncDriverDocumentArchive(db, id, body, authUser.id);
+      try {
+        await syncDriverDocumentArchive(db, id, body, authUser.id);
+      } catch (error) {
+        console.error('Driver saved but document archive sync failed:', error);
+        throw new Error('تم حفظ السائق لكن تعذرت مزامنة الأرشيف. راجع السجل الموجود قبل إعادة المحاولة.');
+      }
     }
 
     return jsonResponse({ success: true, id, data: safeData }, 201);
@@ -2621,12 +2614,20 @@ export async function onRequestPut(context: any): Promise<Response> {
     if (realTable === 'fuel_chips' && (updateResult.meta?.changes || 0) === 0) {
       return jsonResponse({ error: 'تغيرت البطاقة أو توجد سجلات قديمة تتطلب مراجعة رصيدها قبل تغيير المندوب' }, 409);
     }
+    if (updateResult.meta?.changes === 0) {
+      return jsonResponse({ error: 'السجل المراد تحديثه غير موجود' }, 404);
+    }
 
     if (realTable === 'drivers' && ['fullName', 'iqamaNumber', 'photoUrl', 'iqamaDocUrl', 'licenseDocUrl',
       'medicalDocUrl', 'contractDocUrl', 'driverCardDocUrl', 'operationCardDocUrl', 'customDocs'].some((field) =>
         Object.prototype.hasOwnProperty.call(body, field))) {
       const currentDriver = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(targetId).first<Record<string, unknown>>();
-      await syncDriverDocumentArchive(db, targetId, { ...currentDriver, ...body }, authUser.id);
+      try {
+        await syncDriverDocumentArchive(db, targetId, { ...currentDriver, ...body }, authUser.id);
+      } catch (error) {
+        console.error('Driver updated but document archive sync failed:', error);
+        throw new Error('تم تحديث السائق لكن تعذرت مزامنة الأرشيف. راجع السجل الموجود قبل إعادة المحاولة.');
+      }
     }
 
     return jsonResponse({ success: true, id: targetId });

@@ -1,4 +1,4 @@
-import { apiFetch, createDocument, fetchCollection, deleteDocument, updateDocument } from './dataService';
+import { apiFetch, createDocument, fetchCollection, updateDocument } from './dataService';
 import {
   Driver,
   Vehicle,
@@ -8,15 +8,6 @@ import {
   DriverPayrollRecord,
 } from '../types';
 
-const LEGACY_SHARED_DOCUMENT_IDS = [
-  'doc_driver_iqama',
-  'doc_driver_license',
-  'doc_driver_photo',
-  'doc_driver_driverCard',
-  'doc_driver_operationCard',
-  'doc_veh_istemara',
-];
-
 function notifyArchiveUpdated(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('documents-archive-updated'));
 }
@@ -25,20 +16,22 @@ function notifyArchiveUpdated(): void {
 async function upsertArchiveDocuments(documents: Array<Record<string, unknown>>): Promise<void> {
   if (documents.length === 0) return;
   const now = new Date().toISOString();
-  const response = await apiFetch('/api/documents/upsert', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      documents: documents.map((document) => ({
-        issueDate: now.slice(0, 10),
-        uploadedAt: now,
-        ...document,
-      })),
-    }),
-  });
-  const result = await response.json().catch(() => null) as { error?: string; details?: string } | null;
-  if (!response.ok) {
-    throw new Error(result?.details || result?.error || `تعذر مزامنة مستندات الأرشيف (HTTP ${response.status})`);
+  for (let offset = 0; offset < documents.length; offset += 32) {
+    const response = await apiFetch('/api/documents/upsert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        documents: documents.slice(offset, offset + 32).map((document) => ({
+          issueDate: now.slice(0, 10),
+          uploadedAt: now,
+          ...document,
+        })),
+      }),
+    });
+    const result = await response.json().catch(() => null) as { error?: string; details?: string } | null;
+    if (!response.ok) {
+      throw new Error(result?.details || result?.error || `تعذر مزامنة مستندات الأرشيف (HTTP ${response.status})`);
+    }
   }
 }
 
@@ -56,13 +49,6 @@ export async function syncAllExistingEntityDocuments(uploadedById = 'sys'): Prom
     await syncVehicleDocuments(vehicle.id, vehicle, uploadedById);
   }
 
-  for (const legacyId of LEGACY_SHARED_DOCUMENT_IDS) {
-    try {
-      await deleteDocument('documents', legacyId);
-    } catch (error) {
-      console.warn(`[syncAllExistingEntityDocuments] Could not remove legacy ${legacyId}:`, error);
-    }
-  }
   notifyArchiveUpdated();
   return { drivers: drivers.length, vehicles: vehicles.length };
 }

@@ -543,7 +543,7 @@ export const DriverList: React.FC = () => {
         loading={toggleLoading}
       />
       <DriverDetailModal
-        driver={selectedDriver}
+        driver={drivers.find((driver) => driver.id === selectedDriver?.id) || selectedDriver}
         isOpen={isDetailOpen}
         onClose={() => {
           setIsDetailOpen(false);

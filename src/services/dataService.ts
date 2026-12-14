@@ -210,6 +210,12 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
   return fetch(path, { ...init, headers }).then((response) => {
     if (response.ok && collectionName && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
       invalidateCollectionCache(collectionName);
+      if (typeof window !== 'undefined') {
+        const canonicalName = canonicalCollectionName(collectionName);
+        window.dispatchEvent(new CustomEvent('fleetops_collection_changed', {
+          detail: [canonicalName, ...(RELATED_COLLECTIONS[canonicalName] || [])],
+        }));
+      }
     }
     if (response.status === 403) {
       void response.clone().json().then((result) => {
@@ -617,10 +623,16 @@ export function subscribeToCollection<T>(
   };
 
   pull();
+  const onCollectionChanged = (event: Event) => {
+    const changed = (event as CustomEvent<unknown>).detail;
+    if (Array.isArray(changed) && changed.includes(canonicalCollectionName(collectionName))) void pull(true);
+  };
+  if (typeof window !== 'undefined') window.addEventListener('fleetops_collection_changed', onCollectionChanged);
   const intervalId = setInterval(() => { void pull(true); }, 9000);
 
   return () => {
     active = false;
+    if (typeof window !== 'undefined') window.removeEventListener('fleetops_collection_changed', onCollectionChanged);
     clearInterval(intervalId);
   };
 }
