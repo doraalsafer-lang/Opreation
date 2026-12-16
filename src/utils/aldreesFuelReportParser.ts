@@ -425,6 +425,25 @@ function extractMetadata(matrix: unknown[][], headerRow: number): AldreesFuelRep
   return metadata;
 }
 
+function extractReportPeriod(matrix: unknown[][], maxRows = 16): {
+  reportPeriod: string;
+  periodStart: string;
+  periodEnd: string;
+} {
+  const periodPattern = /(\d{2}\/\d{2}\/\d{4})\s*To\s*(\d{2}\/\d{2}\/\d{4})/i;
+  for (const row of matrix.slice(0, maxRows)) {
+    for (const cell of row) {
+      const text = digitNormalize(cell);
+      const match = text.match(periodPattern);
+      if (!match) continue;
+      const reportPeriod = `${match[1]} To ${match[2]}`;
+      const parsed = parseAldreesPeriod(reportPeriod);
+      return { reportPeriod, periodStart: parsed.periodStart, periodEnd: parsed.periodEnd };
+    }
+  }
+  return { reportPeriod: '', periodStart: '', periodEnd: '' };
+}
+
 function findFooter(matrix: unknown[][], dataEnd: number, headers: unknown[] = []): {
   liters: number | null; amountBeforeVat: number | null; vatAmount: number | null;
   totalWithVat: number | null; totalCost: number | null;
@@ -549,7 +568,11 @@ export async function parseAldreesFuelReport(
   const dataEnd = footerIndexes[0] ?? selected.matrix.length;
   const dataRows = selected.matrix.slice(selected.headerRow + 1, dataEnd);
   const metadata = extractMetadata(selected.matrix, selected.headerRow);
-  const explicitPeriod = parseAldreesPeriod(metadata.reportPeriod || '');
+  const extractedPeriod = extractReportPeriod(selected.matrix);
+  if (extractedPeriod.reportPeriod) metadata.reportPeriod = extractedPeriod.reportPeriod;
+  const explicitPeriod = extractedPeriod.reportPeriod
+    ? { ...extractedPeriod, periodType: classifyAldreesPeriod(extractedPeriod.periodStart, extractedPeriod.periodEnd) }
+    : parseAldreesPeriod(metadata.reportPeriod || '');
   const optionPeriod = {
     periodStart: parseAldreesDate(options.periodStart),
     periodEnd: parseAldreesDate(options.periodEnd),

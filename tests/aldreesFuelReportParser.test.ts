@@ -166,9 +166,10 @@ test('auto-detects clean template periods and raw Aldrees XLSX metadata without 
   );
   assert.equal(cleanParsed.rows[0].pricePerLiter, 2.5);
 
-  const matrix: unknown[][] = Array.from({ length: 16 }, (_, index) => index === 13
-    ? ['', 'الفترة', '01/12/2026 To 16/12/2026']
-    : []);
+  const matrix: unknown[][] = Array.from({ length: 16 }, (_, index) => [`metadata-${index + 1}`]);
+  matrix[13] = Array.from({ length: 23 }, () => '');
+  matrix[13][14] = '01/12/2026 To 16/12/2026';
+  matrix[13][22] = 'الفترة';
   matrix[16] = ['', 'لوحة / بطاقة', 'رقم مرجع العميل', 'نوع الخدمة', 'رقم مرجع العميل', 'الكمية', 'المبلغ', 'الضريبة', 'شامل الضريبة'];
   for (let index = 0; index < 19; index++) {
     matrix.push(['', index % 2 ? '3123.أ.ط.ص' : '8584LDA', 'شيخ علي', 'شريحة الكترونية',
@@ -183,6 +184,8 @@ test('auto-detects clean template periods and raw Aldrees XLSX metadata without 
     fileName: 'تقرير المركبات مصنف بالوقود المستخدم (1).xlsx',
   });
   assert.equal(rawParsed.rows.length, 19);
+  assert.equal(rawParsed.rows[0].sourceRow, 18);
+  assert.equal(rawParsed.rows.at(-1)?.sourceRow, 36);
   assert.equal(rawParsed.periodStart, '2026-12-01');
   assert.equal(rawParsed.periodEnd, '2026-12-16');
   assert.ok(rawParsed.rows.every((row) =>
