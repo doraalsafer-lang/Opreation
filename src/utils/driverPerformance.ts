@@ -304,15 +304,26 @@ export function summarizeDriverPerformance(
     const driverRecords = (byDriver.get(driver.id) || [])
       .sort((a, b) => a.periodStart.localeCompare(b.periodStart));
     for (let index = 1; index < driverRecords.length; index++) {
-      if (periodsOverlap(driverRecords[index - 1], driverRecords[index])) {
+      if (periodsOverlap(driverRecords[index - 1], driverRecords[index]) &&
+          (driverRecords[index - 1].source !== '3pl' || driverRecords[index].source !== '3pl')) {
         throw new Error('توجد فترات أداء متداخلة محفوظة في قاعدة البيانات؛ يلزم مراجعتها');
       }
     }
     const overlapping = driverRecords.filter((record) =>
       periodsOverlap(record, { periodStart, periodEnd })
     );
-    const included = overlapping.filter((record) => record.periodStart >= periodStart && record.periodEnd <= periodEnd);
-    const boundaryRecords = overlapping.filter((record) => record.periodStart < periodStart || record.periodEnd > periodEnd);
+    const completeRecords = overlapping.filter((record) => record.periodStart >= periodStart && record.periodEnd <= periodEnd);
+    const included: DriverPerformanceRecord[] = [];
+    for (const record of [...completeRecords].sort((a, b) =>
+      performancePeriodDays(b.periodStart, b.periodEnd) - performancePeriodDays(a.periodStart, a.periodEnd) ||
+      b.periodEnd.localeCompare(a.periodEnd))) {
+      if (record.source === '3pl' && included.some((existing) => periodsOverlap(existing, record))) continue;
+      included.push(record);
+    }
+    const boundaryRecords = overlapping
+      .filter((record) => record.periodStart < periodStart || record.periodEnd > periodEnd)
+      .filter((record) => record.source !== '3pl' ||
+        !included.some((includedRecord) => includedRecord.source === '3pl' && periodsOverlap(includedRecord, record)));
     const coveredDays = included.reduce((sum, record) => sum + performancePeriodDays(record.periodStart, record.periodEnd), 0);
     const totals = included.length ? included.reduce((sum, record) => {
       for (const metric of PERFORMANCE_TOTAL_METRICS) sum[metric] += record[metric];

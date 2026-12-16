@@ -38,7 +38,7 @@ export interface DriverPerformanceRecord extends DriverPerformanceInput {
   driverName: string;
   platformName?: string | null;
   contractNumber?: string | null;
-  source: 'manual' | 'csv';
+  source: 'manual' | 'csv' | '3pl';
   importId: string | null;
   createdById: string;
   createdByName: string;

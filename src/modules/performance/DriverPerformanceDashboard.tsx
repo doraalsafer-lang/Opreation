@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Archive, BarChart3, Clock, Download, FilePlus2, Gauge, ListChecks,
-  Printer, RefreshCw, Settings2, ShieldAlert, Trash2, Upload, Users,
+  AlertTriangle, Archive, BarChart3, Clock, Gauge, ListChecks,
+  Printer, RefreshCw, Settings2, ShieldAlert, Trash2, Users,
 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Modal } from '../../components/common/Modal';
@@ -20,7 +20,6 @@ import type {
 import {
   currentPerformanceMonth, isPerformanceDate, performancePeriodDays, periodsOverlap, summarizeDriverPerformance,
 } from '../../utils/driverPerformance';
-import { buildPerformanceCsvTemplate } from '../../utils/driverPerformanceCsv';
 import { embedPerformanceArchiveAssets } from '../../utils/performanceArchive';
 import { fitPerformancePrintHtml } from '../../utils/performancePrintFit';
 import { performanceContractName, performancePlatformName } from '../../utils/performancePlatforms';
@@ -28,7 +27,6 @@ import { buildDriverPerformancePrintHtml, printDriverPerformance } from '../../u
 import type { PrintLanguage } from '../../utils/printI18n';
 import { PerformanceConfigModal } from './PerformanceConfigModal';
 import { PerformanceEntryModal } from './PerformanceEntryModal';
-import { PerformanceImportModal } from './PerformanceImportModal';
 import { ThreePlPerformancePanel } from './ThreePlPerformancePanel';
 
 const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
@@ -67,7 +65,6 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [printLanguage, setPrintLanguage] = useState<PrintLanguage>(language);
   const [entryOpen, setEntryOpen] = useState(false);
   const [editing, setEditing] = useState<DriverPerformanceRecord | null>(null);
-  const [importOpen, setImportOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DriverPerformanceRecord | null>(null);
   const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(new Set());
@@ -210,28 +207,16 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
     .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || a.driverName.localeCompare(b.driverName));
   const allVisibleSelected = filtered.length > 0 && filtered.every((summary) => selectedIds.has(summary.driver.id));
   const visibleRecords = matchingRecords.slice(0, recordLimit);
-  const selectedRecords = matchingRecords.filter((record) => selectedRecordIds.has(record.id));
-  const allVisibleRecordsSelected = visibleRecords.length > 0 && visibleRecords.every((record) => selectedRecordIds.has(record.id));
+  const selectableVisibleRecords = visibleRecords.filter((record) => record.source !== '3pl');
+  const selectedRecords = matchingRecords.filter((record) => record.source !== '3pl' && selectedRecordIds.has(record.id));
+  const allVisibleRecordsSelected = selectableVisibleRecords.length > 0 &&
+    selectableVisibleRecords.every((record) => selectedRecordIds.has(record.id));
 
   const openEntry = (record: DriverPerformanceRecord | null = null) => {
     setActionError('');
     setEditing(record);
     setEntryOpen(true);
   };
-  const downloadCsv = (csv: string, fileName: string) => {
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
-  const downloadTemplate = () => downloadCsv(
-    buildPerformanceCsvTemplate(drivers, language, platforms, contracts),
-    'durrat-al-safeer-driver-performance-template.csv',
-  );
   const recordFailure = async (error: unknown) => {
     const detail = error instanceof Error ? error.message : tx('تعذر تنفيذ العملية.', 'The operation failed.');
     const uncertain = !(error instanceof DriverPerformanceRequestError) ||
@@ -260,22 +245,6 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
       else await createPerformanceRecords([input], 'manual');
       setEntryOpen(false);
       setNotice(tx('تم حفظ سجل الأداء.', 'The performance record was saved.'));
-      await refresh();
-    } catch (error) {
-      await recordFailure(error);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const importRecords = async (inputs: DriverPerformanceInput[]) => {
-    if (!ready || busy) return;
-    setBusy(true);
-    setActionError('');
-    setNotice('');
-    try {
-      const count = await createPerformanceRecords(inputs, 'csv');
-      setImportOpen(false);
-      setNotice(tx(`تم استيراد ${count} سجل أداء.`, `Imported ${count} performance records.`));
       await refresh();
     } catch (error) {
       await recordFailure(error);
@@ -447,11 +416,11 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           <div className="mt-3 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
             <button type="button" onClick={() => setViewMode('manual')}
               className={`rounded-lg px-3 py-2 text-xs font-bold ${viewMode === 'manual' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}>
-              {tx('سجلات لوحة الأداء', 'Internal performance')}
+              {tx('لوحة أداء المناديب', 'Driver performance dashboard')}
             </button>
             <button type="button" onClick={() => setViewMode('3pl')}
               className={`rounded-lg px-3 py-2 text-xs font-bold ${viewMode === '3pl' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}>
-              {tx('تقارير 3PL', '3PL reports')}
+              {tx('رفع وإدارة تقارير 3PL', 'Import and manage 3PL reports')}
             </button>
           </div>
         </div>
@@ -462,29 +431,18 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           {viewMode === 'manual' && <button type="button" className={buttonClass} disabled={!ready || busy} onClick={() => { setActionError(''); setConfigOpen(true); }}>
             <Settings2 className="h-4 w-4" />{canConfigure ? tx('معايير التقييم', 'Scoring settings') : tx('عرض معايير التقييم', 'View scoring settings')}
           </button>}
-          {viewMode === 'manual' && canWrite && <>
-            <button type="button" className={buttonClass} disabled={!ready || busy} onClick={downloadTemplate}>
-              <Download className="h-4 w-4" />{tx('تحميل قالب CSV', 'Download CSV template')}
-            </button>
-            <button type="button" className={buttonClass} disabled={!ready || busy} onClick={() => { setActionError(''); setImportOpen(true); }}>
-              <Upload className="h-4 w-4" />{tx('رفع CSV', 'Import CSV')}
-            </button>
-            <button type="button" className={primaryButtonClass} disabled={!ready || busy} onClick={() => openEntry()}>
-              <FilePlus2 className="h-4 w-4" />{tx('إدخال يدوي', 'Manual entry')}
-            </button>
-          </>}
         </div>
       </div>
       {viewMode === 'manual' && <>
       <details className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
-        <summary className="cursor-pointer font-bold text-slate-700">{tx('مصدر بيانات الأداء', 'Performance data source')}</summary>
-        <p className="mt-2">{tx('تأتي المؤشرات من السجلات المدخلة أو المستوردة في هذه اللوحة فقط؛ لا تُجمع تلقائياً من الحضور أو المسافات أو المخالفات المرورية.',
-          'Indicators come only from records entered or imported into this dashboard, not automatically from attendance, mileage or traffic violations.')}</p>
+        <summary className="cursor-pointer font-bold text-slate-700">{tx('المصدر الرسمي للوحة الأداء', 'Official performance source')}</summary>
+        <p className="mt-2">{tx('تعتمد اللوحة على تقارير أداء المناديب والجودة والمسافات من 3PL بعد ربط Rider Id بسجل المندوب. عند وجود تقارير متداخلة تُستخدم الفئة الأوسع دون تكرار أو تقسيم تقديري.',
+          'The dashboard uses rider performance, quality and distance 3PL reports after linking Rider Id to the driver. Overlapping reports use the widest complete range without duplication or estimates.')}</p>
         <p className="mt-1">{tx('تُحسب النتائج من السجلات الكاملة المطابقة للفلاتر، ومتوسط النسب تقديري ومرجّح بأيام الفترات. يتقدم الأقل مخالفات لكل يوم عند تعادل التقييم.',
           'Results use complete records matching the filters; rate averages are estimates weighted by period days. Score ties favor fewer violations per recorded day.')}</p>
       </details>
       {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-bold text-emerald-800">{notice}</p>}
-      {actionError && !entryOpen && !importOpen && !configOpen && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{actionError}</p>}
+      {actionError && !entryOpen && !configOpen && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{actionError}</p>}
       {loading && <p className="rounded-xl bg-white p-5 text-sm text-slate-600">{tx('جارٍ تحميل بيانات الأداء...', 'Loading performance data...')}</p>}
       {!loading && loadError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800">
         {tx('تعذر تحميل البيانات؛ لا يمكن الاعتماد على التقرير حتى ينجح التحديث.', 'Data could not be loaded; refresh successfully before using the report.')} {loadError}
@@ -633,10 +591,10 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
               <h3 className="font-bold text-slate-900">{tx('سجلات الأداء المحفوظة', 'Saved performance records')} ({matchingRecords.length})</h3>
               {canDelete && <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={buttonClass} disabled={!visibleRecords.length || busy} onClick={() => {
+                <button type="button" className={buttonClass} disabled={!selectableVisibleRecords.length || busy} onClick={() => {
                   setSelectedRecordIds((previous) => {
                     const next = new Set(previous);
-                    visibleRecords.forEach((record) => { if (allVisibleRecordsSelected) next.delete(record.id); else next.add(record.id); });
+                    selectableVisibleRecords.forEach((record) => { if (allVisibleRecordsSelected) next.delete(record.id); else next.add(record.id); });
                     return next;
                   });
                 }}>{allVisibleRecordsSelected ? tx('إلغاء تحديد السجلات المعروضة', 'Deselect displayed records') : tx('تحديد السجلات المعروضة', 'Select displayed records')}</button>
@@ -653,7 +611,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
               {visibleRecords.map((record) => <article key={record.id} data-performance-record-id={record.id}
                 className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div className="flex min-w-0 items-start gap-3">
-                  {canDelete && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
+                  {canDelete && record.source !== '3pl' && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
                     disabled={busy} checked={selectedRecordIds.has(record.id)}
                     aria-label={tx(`تحديد سجل ${record.driverName} ${record.periodStart} إلى ${record.periodEnd}`,
                       `Select record ${record.driverName} ${record.periodStart} to ${record.periodEnd}`)}
@@ -678,7 +636,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
                   <PerformanceMetric label={tx('الطلبات', 'Orders')} value={format(record.orders, 0)} />
                   <PerformanceMetric label={tx('التوصيل', 'Delivery')} value={formatRate(record.deliveryRate)} />
                   <PerformanceMetric label={tx('الاستلام', 'Acceptance')} value={formatRate(record.acceptanceRate)} />
-                  <PerformanceMetric label={tx('المصدر', 'Source')} value={record.source === 'csv' ? 'CSV' : tx('يدوي', 'Manual')} />
+                  <PerformanceMetric label={tx('المصدر', 'Source')} value={record.source === '3pl' ? '3PL' : record.source === 'csv' ? 'CSV' : tx('يدوي', 'Manual')} />
                   <PerformanceMetric label={tx('آخر تعديل', 'Last updated')} value={record.updatedByName} />
                 </dl>
                 {(record.notes || record.improvementInstructions) && <div className="mt-3 space-y-2 text-sm">
@@ -687,7 +645,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
                   {record.improvementInstructions && <details><summary className="cursor-pointer font-bold text-emerald-700">{tx('تعليمات التحسين', 'Improvement instructions')}</summary>
                     <p className="mt-1 whitespace-pre-wrap break-words text-slate-600">{record.improvementInstructions}</p></details>}
                 </div>}
-                {(canWrite || canDelete) && <div className="mt-4 flex flex-wrap gap-3 border-t border-slate-100 pt-3 text-sm">
+                {record.source !== '3pl' && (canWrite || canDelete) && <div className="mt-4 flex flex-wrap gap-3 border-t border-slate-100 pt-3 text-sm">
                   {canWrite && <button type="button" disabled={busy} onClick={() => openEntry(record)} className="font-bold text-emerald-700 disabled:opacity-50">{tx('تعديل', 'Edit')}</button>}
                   {canDelete && <button type="button" disabled={busy} onClick={() => { setActionError(''); setDeleteTarget(record); }} className="inline-flex items-center gap-1 font-bold text-rose-700 disabled:opacity-50"><Trash2 className="h-4 w-4" />{tx('نقل للمحذوفات', 'Move to trash')}</button>}
                 </div>}
@@ -707,9 +665,6 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
         initialContractId={contractFilter.startsWith('contract:') && platformFilter.startsWith('platform:') ? contractFilter.slice('contract:'.length) : ''}
         busy={busy} ready={ready} error={actionError} onClose={() => { if (!busy) setEntryOpen(false); }}
         onSave={(input, existing) => { void saveEntry(input, existing); }} onDelete={(record) => { setActionError(''); setDeleteTarget(record); }} />
-      <PerformanceImportModal isOpen={importOpen} drivers={drivers} platforms={platforms} contracts={contracts} records={records} busy={busy} ready={ready} error={actionError}
-        onClose={() => { if (!busy) setImportOpen(false); }} onImport={(inputs) => { void importRecords(inputs); }}
-        onDelete={(record) => { setActionError(''); setDeleteTarget(record); }} />
       <PerformanceConfigModal isOpen={configOpen} config={config} canEdit={canConfigure} busy={busy} ready={ready} error={actionError}
         onClose={() => { if (!busy) setConfigOpen(false); }} onSave={(next, revision) => { void updateConfig(next, revision); }} />
       <Modal isOpen={!!archiveDraft} onClose={() => { if (!busy) setArchiveDraft(null); }}

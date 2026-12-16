@@ -165,7 +165,23 @@ test('3PL rider, quality and distance reports merge into one dashboard performan
     [], [],
   );
   assert.equal(notDuplicated.length, 1);
-  assert.equal(notDuplicated[0].id, 'manual');
+  assert.equal(notDuplicated[0].source, '3pl');
+  assert.match(notDuplicated[0].id, /^3pl-/);
+
+  const multiRange = mergeThreePlPerformanceRecords(
+    [driver],
+    [],
+    [
+      { driverId: 'd1', riderId: 'R-100', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+        actualWorkingHours: 200, completedDeliveries: 300, lostHours: 2, workingDays: 20, acceptanceRate: 95 } as never,
+      { driverId: 'd1', riderId: 'R-100', periodStart: '2026-11-30', periodEnd: '2026-11-30',
+        actualWorkingHours: 8, completedDeliveries: 12, lostHours: 0, workingDays: 1, acceptanceRate: 96 } as never,
+    ],
+    [], [],
+  );
+  const daily = summarizeDriverPerformance([driver], multiRange, '2026-11-30', '2026-11-30', null)[0];
+  assert.equal(daily.boundaryRecords.length, 0);
+  assert.equal(daily.totals?.orders, 12);
 });
 
 test('performance navigation is available to operations but not the freelancer-only role', () => {
@@ -192,11 +208,11 @@ test('performance navigation is available to operations but not the freelancer-o
     </AuthProvider></LanguageProvider>;
     const managerHtml = renderToStaticMarkup(tree());
     assert.match(managerHtml, /لوحة أداء المناديب والتشغيل/);
-    assert.match(managerHtml, /تحميل قالب CSV/);
-    assert.match(managerHtml, /لا تُجمع تلقائياً/);
+    assert.match(managerHtml, /لوحة أداء المناديب/);
+    assert.match(managerHtml, /المصدر الرسمي للوحة الأداء/);
     activeUser = { ...user, role: 'freelancer_manager' };
     const freelancerHtml = renderToStaticMarkup(tree());
-    assert.doesNotMatch(freelancerHtml, /تحميل قالب CSV/);
+    assert.doesNotMatch(freelancerHtml, /رفع وإدارة تقارير 3PL/);
     assert.match(freelancerHtml, /لا تتوفر لك صلاحية عرض هذه اللوحة/);
   } finally {
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: oldStorage });

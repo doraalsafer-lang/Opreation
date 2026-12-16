@@ -16,6 +16,10 @@ export interface DriverPerformanceData {
 
 type ThreePlRow = RiderPerformance3plRecord | DeliveryQuality3plRecord | RiderDistance3plRecord;
 
+function normalizeThreePlIdentifier(value: unknown): string {
+  return String(value || '').replace(/[\s._()\-:]/g, '').toUpperCase();
+}
+
 export function mergeThreePlPerformanceRecords(
   drivers: PerformanceDriver[],
   manualRecords: DriverPerformanceRecord[],
@@ -25,81 +29,102 @@ export function mergeThreePlPerformanceRecords(
 ): DriverPerformanceRecord[] {
   const synthetic: DriverPerformanceRecord[] = [];
   const now = new Date().toISOString();
-  const buckets = new Map<string, {
-    driverId: string;
-    periodStart: string;
-    periodEnd: string;
-    workingHours: number;
-    orders: number;
-    delayMinutes: number;
-    distanceKm: number;
-    violations: number;
-    deliveryRate: number | null;
-    acceptanceRate: number | null;
-    acceptanceWeight: number;
-    deliveryWeight: number;
-    completedInTime: number;
-    completedOrders: number;
-    importIds: Set<string>;
-  }>();
   const riderRowsTyped = riderRows as RiderPerformance3plRecord[];
   const qualityRowsTyped = qualityRows as DeliveryQuality3plRecord[];
   const distanceRowsTyped = distanceRows as RiderDistance3plRecord[];
 
-  const getDriverId = (row: ThreePlRow) => row.driverId || drivers.find((driver) =>
-    driver.riderId === row.riderId || driver.rentedAccountCode === row.riderId)?.id || '';
-
-  const bucket = (driverId: string, periodStart: string, periodEnd: string) => {
-    if (!driverId || !periodStart || !periodEnd || periodStart > periodEnd) return null;
-    const key = `${driverId}|${periodStart}|${periodEnd}`;
-    let value = buckets.get(key);
-    if (!value) {
-      value = { driverId, periodStart, periodEnd, workingHours: 0, orders: 0, delayMinutes: 0,
-        distanceKm: 0, violations: 0, deliveryRate: null, acceptanceRate: null, acceptanceWeight: 0,
-        deliveryWeight: 0, completedInTime: 0, completedOrders: 0, importIds: new Set<string>() };
-      buckets.set(key, value);
+  const driverById = new Map(drivers.map((driver) => [driver.id, driver]));
+  const driversByIdentifier = new Map<string, PerformanceDriver[]>();
+  for (const driver of drivers) {
+    for (const identifier of [driver.id, driver.riderId, driver.rentedAccountCode, driver.iqamaNumber]) {
+      const key = normalizeThreePlIdentifier(identifier);
+      if (key) driversByIdentifier.set(key, [...(driversByIdentifier.get(key) || []), driver]);
     }
-    return value;
+  }
+  const getDriverId = (row: ThreePlRow) => {
+    if (row.driverId && driverById.has(row.driverId)) return row.driverId;
+    const matches = driversByIdentifier.get(normalizeThreePlIdentifier(row.riderId)) || [];
+    return matches.length === 1 ? matches[0].id : '';
+  };
+  const overlaps = (row: ThreePlRow, start: string, end: string) => {
+    const rowStart = row.periodStart || ('recordDate' in row ? row.recordDate : '');
+    const rowEnd = row.periodEnd || rowStart;
+    return !!rowStart && !!rowEnd && rowStart <= end && start <= rowEnd;
   };
 
+  const anchors = new Map<string, Array<RiderPerformance3plRecord | DeliveryQuality3plRecord | RiderDistance3plRecord>>();
   for (const row of riderRowsTyped) {
     const driverId = getDriverId(row);
-    const value = bucket(driverId, row.periodStart, row.periodEnd);
-    if (!value) continue;
-    value.workingHours += Number(row.actualWorkingHours) || 0;
-    value.orders += Number(row.completedDeliveries) || 0;
-    value.delayMinutes += (Number(row.lostHours) || 0) * 60;
-    value.acceptanceWeight += Number(row.workingDays) || 1;
-    value.acceptanceRate = (value.acceptanceRate || 0) * ((value.acceptanceWeight - (Number(row.workingDays) || 1)) / value.acceptanceWeight)
-      + (Number(row.acceptanceRate) || 0) * ((Number(row.workingDays) || 1) / value.acceptanceWeight);
-    if (row.importId) value.importIds.add(row.importId);
+    if (!driverId) continue;
+    const key = `${driverId}|${row.periodStart}|${row.periodEnd}`;
+    const group = anchors.get(key) || [];
+    group.push({ ...row, driverId });
+    anchors.set(key, group);
   }
   for (const row of qualityRowsTyped) {
     const driverId = getDriverId(row);
-    const value = bucket(driverId, row.periodStart, row.periodEnd);
-    if (!value) continue;
-    value.completedOrders += Number(row.completedOrders) || 0;
-    value.completedInTime += Number(row.completedOrdersInTime) || 0;
-    value.deliveryWeight += Number(row.completedOrders) || 1;
-    if (row.importId) value.importIds.add(row.importId);
+    if (!driverId || [...anchors.values()].some((group) =>
+      group[0].driverId === driverId && overlaps(row, group[0].periodStart, group[0].periodEnd))) continue;
+    const key = `${driverId}|${row.periodStart}|${row.periodEnd}|quality`;
+    anchors.set(key, [{ ...row, driverId }]);
   }
   for (const row of distanceRowsTyped) {
     const driverId = getDriverId(row);
-    const value = bucket(driverId, row.periodStart || row.recordDate, row.periodEnd || row.recordDate);
-    if (!value) continue;
-    value.distanceKm += Number(row.payableKm) > 0 ? Number(row.payableKm) : (Number(row.totalKm) || 0);
-    if (row.importId) value.importIds.add(row.importId);
+    if (!driverId || [...anchors.values()].some((group) =>
+      group[0].driverId === driverId && overlaps(row, group[0].periodStart, group[0].periodEnd))) continue;
+    const key = `${driverId}|${row.periodStart || row.recordDate}|${row.periodEnd || row.recordDate}|distance`;
+    const group = anchors.get(key) || [];
+    group.push({ ...row, driverId });
+    anchors.set(key, group);
   }
 
-  for (const value of buckets.values()) {
-    const overlapsManual = manualRecords.some((record) => record.driverId === value.driverId &&
-      record.periodStart <= value.periodEnd && value.periodStart <= record.periodEnd);
-    if (overlapsManual) continue;
+  for (const rows of anchors.values()) {
+    const first = rows[0];
+    const value = {
+      driverId: first.driverId || '',
+      periodStart: first.periodStart,
+      periodEnd: first.periodEnd,
+      workingHours: 0, orders: 0, delayMinutes: 0, distanceKm: 0, violations: 0,
+      acceptanceRate: null as number | null, acceptanceWeight: 0,
+      completedOrders: 0, completedInTime: 0, importIds: new Set<string>(),
+    };
+    for (const row of rows) {
+      if (row.importId) value.importIds.add(row.importId);
+      if ('actualWorkingHours' in row) {
+        value.workingHours += Number(row.actualWorkingHours) || 0;
+        value.orders += Number(row.completedDeliveries) || 0;
+        value.delayMinutes += (Number(row.lostHours) || 0) * 60;
+        const weight = Number(row.workingDays) || 1;
+        const priorWeight = value.acceptanceWeight;
+        value.acceptanceWeight += weight;
+        value.acceptanceRate = ((value.acceptanceRate || 0) * priorWeight +
+          (Number(row.acceptanceRate) || 0) * weight) / value.acceptanceWeight;
+      } else if ('completedOrders' in row) {
+        value.orders += Number(row.completedOrders) || 0;
+        value.completedOrders += Number(row.completedOrders) || 0;
+        value.completedInTime += Number(row.completedOrdersInTime) || 0;
+      } else {
+        value.orders += Number(row.completedDeliveries) || 0;
+        value.distanceKm += Number(row.payableKm) > 0 ? Number(row.payableKm) : (Number(row.totalKm) || 0);
+      }
+    }
+    const primaryIsRider = 'actualWorkingHours' in first;
+    const supportingQuality = primaryIsRider ? qualityRowsTyped.filter((row) =>
+      getDriverId(row) === value.driverId && overlaps(row, value.periodStart, value.periodEnd)) : [];
+    for (const row of supportingQuality) {
+      value.completedOrders += Number(row.completedOrders) || 0;
+      value.completedInTime += Number(row.completedOrdersInTime) || 0;
+      if (row.importId) value.importIds.add(row.importId);
+    }
+    const primaryIsDistance = 'recordDate' in first;
+    const supportingDistance = primaryIsDistance ? [] : distanceRowsTyped.filter((row) =>
+      getDriverId(row) === value.driverId && overlaps(row, value.periodStart, value.periodEnd));
+    for (const row of supportingDistance) {
+      value.distanceKm += Number(row.payableKm) > 0 ? Number(row.payableKm) : (Number(row.totalKm) || 0);
+      if (row.importId) value.importIds.add(row.importId);
+    }
     const deliveryRate = value.completedOrders > 0
-      ? Math.max(0, Math.min(100, value.completedInTime * 100 / value.completedOrders))
-      : null;
-    const deliveryWeight = value.deliveryWeight;
-    void deliveryWeight;
+      ? Math.max(0, Math.min(100, value.completedInTime * 100 / value.completedOrders)) : null;
     const driver = drivers.find((item) => item.id === value.driverId);
     if (!driver) continue;
     const importId = [...value.importIds][0] || null;
@@ -107,7 +132,7 @@ export function mergeThreePlPerformanceRecords(
       id: `3pl-${value.driverId}-${value.periodStart}-${value.periodEnd}`,
       driverId: value.driverId,
       driverName: driver.fullName,
-      platformId: null,
+      platformId: driver.platformId || null,
       contractId: null,
       periodStart: value.periodStart,
       periodEnd: value.periodEnd,
@@ -120,7 +145,7 @@ export function mergeThreePlPerformanceRecords(
       improvementInstructions: '',
       deliveryRate,
       acceptanceRate: value.acceptanceRate,
-      source: 'csv',
+      source: '3pl',
       importId,
       createdById: 'system',
       createdByName: '3PL',
@@ -131,7 +156,11 @@ export function mergeThreePlPerformanceRecords(
       revision: 0,
     });
   }
-  return [...manualRecords, ...synthetic];
+
+  const nonOverlappingManual = manualRecords.filter((manual) =>
+    !synthetic.some((record) => record.driverId === manual.driverId &&
+      record.periodStart <= manual.periodEnd && manual.periodStart <= record.periodEnd));
+  return [...nonOverlappingManual, ...synthetic];
 }
 
 export function validatePerformanceDrivers<T extends { id: string; fullName: string }>(drivers: T[]): T[] {
@@ -149,9 +178,9 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
     fetchCollectionStrict<DriverPerformanceConfig>('driver_performance_settings'),
     fetchCollectionStrict<PerformancePlatform>('delivery_platforms', { rawValues: true }),
     fetchCollectionStrict<PerformanceContract>('platform_contracts', { rawValues: true }),
-    fetchCollectionStrict<RiderPerformance3plRecord>('rider_performance_reports_3pl', { rawValues: true }).catch(() => []),
-    fetchCollectionStrict<DeliveryQuality3plRecord>('delivery_quality_reports_3pl', { rawValues: true }).catch(() => []),
-    fetchCollectionStrict<RiderDistance3plRecord>('rider_distance_reports_3pl', { rawValues: true }).catch(() => []),
+    fetchCollectionStrict<RiderPerformance3plRecord>('rider_performance_reports_3pl', { rawValues: true }),
+    fetchCollectionStrict<DeliveryQuality3plRecord>('delivery_quality_reports_3pl', { rawValues: true }),
+    fetchCollectionStrict<RiderDistance3plRecord>('rider_distance_reports_3pl', { rawValues: true }),
   ]);
   const parsedConfig = configs.length === 1 ? parsePerformanceConfig(configs[0], true) : null;
   if (configs.length > 1 || (configs.length === 1 && (!configs[0] || configs[0].id !== 'global' ||
