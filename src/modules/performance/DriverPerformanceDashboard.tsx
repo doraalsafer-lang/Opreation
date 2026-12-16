@@ -28,6 +28,7 @@ import type { PrintLanguage } from '../../utils/printI18n';
 import { PerformanceConfigModal } from './PerformanceConfigModal';
 import { PerformanceEntryModal } from './PerformanceEntryModal';
 import { ThreePlPerformancePanel } from './ThreePlPerformancePanel';
+import { ThreePlDriverCards } from './ThreePlDriverCards';
 
 const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
 const primaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50';
@@ -49,6 +50,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [config, setConfig] = useState<DriverPerformanceConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [dataWarnings, setDataWarnings] = useState<string[]>([]);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -89,6 +91,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
       setContracts(data.contracts);
       setRecords(data.records);
       setConfig(data.config);
+      setDataWarnings(data.warnings);
       setLoadError('');
       return true;
     } catch (error) {
@@ -408,7 +411,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
 
   return (
     <div className="min-w-0 space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-emerald-100 bg-gradient-to-l from-emerald-50 via-white to-white p-5 shadow-sm">
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900"><BarChart3 className="h-6 w-6 text-emerald-700" />
             {tx('لوحة أداء المناديب والتشغيل', 'Driver & operations performance')}
@@ -423,6 +426,9 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
               {tx('رفع وإدارة تقارير 3PL', 'Import and manage 3PL reports')}
             </button>
           </div>
+          <p className="mt-2 text-xs font-bold text-emerald-800">
+            {tx(`${records.filter((record) => record.source === '3pl').length} سجل 3PL موحد مرتبط بقاعدة المناديب`, `${records.filter((record) => record.source === '3pl').length} unified 3PL records linked to drivers`)}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => { setLoading(true); void refresh(); }} disabled={busy}>
@@ -447,6 +453,12 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
       {!loading && loadError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800">
         {tx('تعذر تحميل البيانات؛ لا يمكن الاعتماد على التقرير حتى ينجح التحديث.', 'Data could not be loaded; refresh successfully before using the report.')} {loadError}
       </p>}
+      {!loading && dataWarnings.length > 0 && <details open className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        <summary className="cursor-pointer font-bold">{tx(`تم استبعاد ${dataWarnings.length} سجل غير صالح؛ عرض اللوحة مستمر`, `${dataWarnings.length} invalid records were excluded; the dashboard remains available`)}</summary>
+        <ul className="mt-2 list-disc space-y-1 ps-5 text-xs">
+          {dataWarnings.map((warning, index) => <li key={`${warning}-${index}`} className="break-words">{warning}</li>)}
+        </ul>
+      </details>}
       {!loading && !loadError && <>
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
           <div><label htmlFor="performance-report-start" className="mb-1 block text-xs font-bold text-slate-600">{tx('فترة التقرير من', 'Report from')}</label>
@@ -534,57 +546,13 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
                 {selected.length > 0 && <button type="button" className="font-bold text-slate-600" onClick={() => setSelectedIds(new Set())}>{tx('إلغاء كل التحديد', 'Clear all')}</button>}
               </div>
             </div>
-            <div role="region" aria-label={tx('بطاقات مؤشرات المناديب', 'Driver indicator cards')}
-              className="grid min-w-0 items-start gap-3 bg-slate-50/60 p-3 sm:p-4 xl:grid-cols-2">
-              {filtered.map((summary) => <article key={summary.driver.id} data-performance-driver-id={summary.driver.id}
-                className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-emerald-700"
-                      checked={selectedIds.has(summary.driver.id)} aria-label={`${tx('تحديد', 'Select')} ${summary.driver.fullName}`}
-                      onChange={(event) => {
-                        const checked = event.currentTarget.checked;
-                        setSelectedIds((previous) => {
-                          const next = new Set(previous);
-                          if (checked) next.add(summary.driver.id); else next.delete(summary.driver.id);
-                          return next;
-                        });
-                      }} />
-                    <div className="min-w-0">
-                      <h4 className="break-words font-bold text-slate-900">{summary.driver.fullName}</h4>
-                      <p className="break-all text-xs text-slate-500">{summary.missingDriver ? tx('سجل المندوب غير متاح', 'Driver record unavailable') : summary.driver.iqamaNumber || summary.driver.id}</p>
-                    </div>
-                  </div>
-                  <button type="button" className={buttonClass} disabled={busy || summary.boundaryRecords.length > 0}
-                    onClick={() => print([summary])} aria-label={`${tx('طباعة تقرير', 'Print report for')} ${summary.driver.fullName}`}>
-                    <Printer className="h-4 w-4" /><span>{tx('طباعة', 'Print')}</span>
-                  </button>
-                </div>
-                {summary.boundaryRecords.length > 0 && <p className="mt-3 text-xs font-bold text-amber-700">{tx('فترة متقاطعة', 'Boundary conflict')}</p>}
-                {!summary.boundaryRecords.length && missingWeightedRates(summary) && <p className="mt-3 text-xs font-bold text-amber-700">{tx('نسبة محتسبة غير مكتملة', 'Weighted rate missing')}</p>}
-                {summary.records.length > 0 ? <>
-                  <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold text-emerald-800">
-                    <span data-metric="priority" className="rounded-lg bg-emerald-50 px-3 py-1.5">{tx('الأولوية', 'Priority')}: {format(summary.priority, 0)}</span>
-                    <span data-metric="score" className="rounded-lg bg-emerald-50 px-3 py-1.5">{tx('التقييم', 'Score')}: {summary.score === null ? '—' : `${format(summary.score)}%`}</span>
-                  </div>
-                  <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <PerformanceMetric label={tx('أيام مسجلة', 'Recorded days')} value={<span dir="ltr" className="inline-block">{format(summary.coveredDays, 0)} / {format(selectedDays, 0)}</span>} />
-                    <PerformanceMetric label={tx('ساعات', 'Hours')} value={format(summary.totals?.workingHours)} />
-                    <PerformanceMetric label={tx('طلبات', 'Orders')} value={format(summary.totals?.orders, 0)} />
-                    <PerformanceMetric label={tx('التأخير بالدقائق', 'Delay minutes')} value={format(summary.totals?.delayMinutes, 0)} />
-                    <PerformanceMetric label={tx('المسافة كم', 'Distance km')} value={format(summary.totals?.distanceKm)} />
-                    <PerformanceMetric label={tx('مخالفات', 'Violations')} value={format(summary.totals?.violations, 0)} />
-                    <PerformanceMetric label={tx('التوصيل', 'Delivery')} value={formatRate(summary.rates.deliveryRate)} />
-                    <PerformanceMetric label={tx('الاستلام', 'Acceptance')} value={formatRate(summary.rates.acceptanceRate)} />
-                    <PerformanceMetric label={tx('طلب / ساعة', 'Orders/hour')} value={format(summary.ordersPerHour, 2)} />
-                    <PerformanceMetric label={tx('كم / طلب', 'Km/order')} value={format(summary.kmPerOrder, 2)} />
-                  </dl>
-                </> : <p className="mt-4 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
-                  {summary.boundaryRecords.length ? tx('لا توجد سجلات كاملة ضمن الفترة.', 'No complete records within the period.')
-                    : tx('لا توجد بيانات أداء للفترة.', 'No performance data for this period.')}
-                </p>}
-              </article>)}
-            </div>
+            <ThreePlDriverCards summaries={filtered} selectedIds={selectedIds} selectedDays={selectedDays}
+              busy={busy} tx={tx} format={format} formatRate={formatRate} missingWeightedRates={missingWeightedRates}
+              onToggle={(driverId, checked) => setSelectedIds((previous) => {
+                const next = new Set(previous);
+                if (checked) next.add(driverId); else next.delete(driverId);
+                return next;
+              })} onPrint={(summary) => print([summary])} />
             {!filtered.length && <p className="p-5 text-sm text-slate-500">{tx('لا يوجد مندوبون مطابقون للبحث.', 'No drivers match the search.')}</p>}
           </div>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">

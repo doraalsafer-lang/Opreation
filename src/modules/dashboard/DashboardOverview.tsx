@@ -343,6 +343,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         <p className="font-bold">{tx('تعذر تحميل بيانات الأداء. راجع الاتصال أو تواصل مع مدير النظام.', 'Could not load performance data. Check the connection or contact an administrator.')}</p>
         <p className="mt-1 break-words">{performance.message}</p>
       </div>}
+      {performance.status === 'ready' && performance.data.warnings.length > 0 && <details className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <summary className="cursor-pointer font-bold">{tx(`تحذير: استُبعد ${performance.data.warnings.length} سجل أداء غير صالح`, `Warning: ${performance.data.warnings.length} invalid performance records were excluded`)}</summary>
+        <ul className="mt-2 list-disc space-y-1 ps-5">
+          {performance.data.warnings.map((warning, index) => <li key={`${warning}-${index}`} className="break-words">{warning}</li>)}
+        </ul>
+      </details>}
       {calculated.error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
         <p className="font-bold">{tx('تعذر احتساب مؤشرات الأداء؛ راجع السجلات والإعدادات.', 'Could not calculate performance. Review the records and settings.')}</p>
         <p className="mt-1 break-words">{calculated.error}</p>

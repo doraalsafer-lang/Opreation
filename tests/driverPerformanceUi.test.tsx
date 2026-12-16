@@ -182,6 +182,18 @@ test('3PL rider, quality and distance reports merge into one dashboard performan
   const daily = summarizeDriverPerformance([driver], multiRange, '2026-11-30', '2026-11-30', null)[0];
   assert.equal(daily.boundaryRecords.length, 0);
   assert.equal(daily.totals?.orders, 12);
+
+  const diagnostics: string[] = [];
+  const invalidHours = mergeThreePlPerformanceRecords(
+    [driver],
+    [],
+    [{ driverId: 'd1', riderId: 'R-100', periodStart: '2026-11-30', periodEnd: '2026-11-30',
+      actualWorkingHours: 25, completedDeliveries: 1, lostHours: 0.5, workingDays: 1, acceptanceRate: 95 } as never],
+    [], [],
+    diagnostics,
+  );
+  assert.equal(invalidHours.length, 0);
+  assert.match(diagnostics[0], /3pl-d1-2026-11-30.*ساعات العمل/);
 });
 
 test('performance navigation is available to operations but not the freelancer-only role', () => {

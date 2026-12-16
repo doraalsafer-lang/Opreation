@@ -290,7 +290,7 @@ export function summarizeDriverPerformance(
     const parsed = parsePerformanceInput(record);
     if (!parsed.ok || typeof record.id !== 'string' || !record.id.trim() ||
         typeof record.driverName !== 'string' || !record.driverName.trim()) {
-      throw new Error('يوجد سجل أداء غير صالح في قاعدة البيانات؛ يلزم مراجعته');
+      throw new Error(`يوجد سجل أداء غير صالح في قاعدة البيانات (${typeof record.id === 'string' && record.id ? record.id : 'unknown'}): ${parsed.ok ? 'اسم المندوب غير صالح' : parsed.error}`);
     }
     const group = byDriver.get(record.driverId) || [];
     group.push({ ...record, ...parsed.value });

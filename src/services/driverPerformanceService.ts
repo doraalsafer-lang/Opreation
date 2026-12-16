@@ -12,6 +12,7 @@ export interface DriverPerformanceData {
   config: DriverPerformanceConfig | null;
   platforms: PerformancePlatform[];
   contracts: PerformanceContract[];
+  warnings: string[];
 }
 
 type ThreePlRow = RiderPerformance3plRecord | DeliveryQuality3plRecord | RiderDistance3plRecord;
@@ -26,6 +27,7 @@ export function mergeThreePlPerformanceRecords(
   riderRows: ThreePlRow[],
   qualityRows: ThreePlRow[],
   distanceRows: ThreePlRow[],
+  diagnostics: string[] = [],
 ): DriverPerformanceRecord[] {
   const synthetic: DriverPerformanceRecord[] = [];
   const now = new Date().toISOString();
@@ -93,7 +95,7 @@ export function mergeThreePlPerformanceRecords(
       if ('actualWorkingHours' in row) {
         value.workingHours += Number(row.actualWorkingHours) || 0;
         value.orders += Number(row.completedDeliveries) || 0;
-        value.delayMinutes += (Number(row.lostHours) || 0) * 60;
+        value.delayMinutes += Math.round((Number(row.lostHours) || 0) * 60);
         const weight = Number(row.workingDays) || 1;
         const priorWeight = value.acceptanceWeight;
         value.acceptanceWeight += weight;
@@ -128,7 +130,7 @@ export function mergeThreePlPerformanceRecords(
     const driver = drivers.find((item) => item.id === value.driverId);
     if (!driver) continue;
     const importId = [...value.importIds][0] || null;
-    synthetic.push({
+    const candidate: DriverPerformanceRecord = {
       id: `3pl-${value.driverId}-${value.periodStart}-${value.periodEnd}`,
       driverId: value.driverId,
       driverName: driver.fullName,
@@ -136,12 +138,12 @@ export function mergeThreePlPerformanceRecords(
       contractId: null,
       periodStart: value.periodStart,
       periodEnd: value.periodEnd,
-      workingHours: value.workingHours,
-      orders: value.orders,
-      delayMinutes: value.delayMinutes,
-      distanceKm: value.distanceKm,
+      workingHours: Number(value.workingHours.toFixed(4)),
+      orders: Math.round(value.orders),
+      delayMinutes: Math.round(value.delayMinutes),
+      distanceKm: Number(value.distanceKm.toFixed(4)),
       violations: value.violations,
-      notes: '3PL report',
+      notes: 'تقرير 3PL موحد للأداء والجودة والمسافة',
       improvementInstructions: '',
       deliveryRate,
       acceptanceRate: value.acceptanceRate,
@@ -154,7 +156,13 @@ export function mergeThreePlPerformanceRecords(
       createdAt: now,
       updatedAt: now,
       revision: 0,
-    });
+    };
+    const parsed = parsePerformanceInput(candidate);
+    if (!parsed.ok) {
+      diagnostics.push(`${candidate.id}: ${parsed.error}`);
+      continue;
+    }
+    synthetic.push({ ...candidate, ...parsed.value });
   }
 
   const nonOverlappingManual = manualRecords.filter((manual) =>
@@ -193,10 +201,14 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
       contracts.some((contract) => !contract || typeof contract.id !== 'string' || !contract.id)) {
     throw new Error('توجد منصة أو عقد ببيانات غير مكتملة؛ يرجى مراجعة سجلات المنصات');
   }
-  const normalizedRecords = records.map((record) => {
+  const warnings: string[] = [];
+  const normalizedRecords = records.flatMap((record) => {
     const parsed = parsePerformanceInput(record);
-    if (!parsed.ok) throw new Error(`يوجد سجل أداء غير صالح في قاعدة البيانات${record.id ? ` (${record.id})` : ''}: ${parsed.error}`);
-    return { ...record, ...parsed.value };
+    if (!parsed.ok) {
+      warnings.push(`سجل الأداء ${record.id || 'غير معروف'}: ${parsed.error}`);
+      return [];
+    }
+    return [{ ...record, ...parsed.value }];
   });
   const linkedRecords = mergeThreePlPerformanceRecords(
     drivers,
@@ -204,6 +216,7 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
     riderRows,
     qualityRows,
     distanceRows,
+    warnings,
   );
   return {
     drivers: drivers.map(({ id, fullName, iqamaNumber, status, platformId, photoUrl, avatar }) =>
@@ -212,6 +225,7 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
     config: configs[0] && parsedConfig?.ok ? { ...configs[0], ...parsedConfig.value } : null,
     platforms,
     contracts,
+    warnings,
   };
 }
 
