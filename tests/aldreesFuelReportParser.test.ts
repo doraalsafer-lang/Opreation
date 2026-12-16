@@ -12,6 +12,7 @@ import {
   matchAldreesRows,
   matchSaudiPlate,
   normalizeSaudiPlate,
+  parseAldreesDate,
   parseAldreesFuelReport,
   parseAldreesPeriod,
 } from '../src/utils/aldreesFuelReportParser';
@@ -164,6 +165,26 @@ test('classifies parsed date ranges and footer differences', async () => {
   assert.equal(parsed.reconciliation.litersDelta, -1);
   assert.equal(parsed.reconciliation.costDelta, -1);
   assert.match(parsed.warnings.join(' '), /لا يطابق/);
+});
+
+test('reads common Aldrees date variants and ignores non-transaction summary rows', async () => {
+  assert.equal(parseAldreesDate('18-Nov-2026 09:30'), '2026-11-18');
+  assert.equal(parseAldreesDate('18 نوفمبر 2026'), '2026-11-18');
+  assert.equal(parseAldreesDate('11/18/26'), '2026-11-18');
+  assert.equal(parseAldreesDate(46000), '2025-12-09');
+  const csv = [
+    'التاريخ,رقم الحركة,اسم السائق,رقم مرجع العميل,رقم المركبة,الكمية,المبلغ',
+    '18-Nov-2026,T-1,أحمد محمد,REF-100,ب ر د 1234,10,20',
+    ',,,, ,10,20',
+    '19 نوفمبر 2026,T-2,أحمد محمد,REF-100,ب ر د 1234,5,10',
+    'التاريخ,رقم الحركة,اسم السائق,رقم مرجع العميل,رقم المركبة,الكمية,المبلغ',
+  ].join('\r\n');
+  const parsed = await parseAldreesFuelReport(csv, {
+    fileName: 'date-variants.csv', drivers: [driver], vehicles: [vehicle],
+  });
+  assert.equal(parsed.rows.length, 2);
+  assert.deepEqual(parsed.rows.map((row) => row.date), ['2026-11-18', '2026-11-19']);
+  assert.doesNotMatch(parsed.warnings.join(' '), /تعذر قراءة تاريخ/);
 });
 
 test('reads XLS and XLSX and exposes standardized templates', async () => {

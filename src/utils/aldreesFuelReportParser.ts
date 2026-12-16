@@ -207,14 +207,50 @@ function matchDriver(reference: string, name: string, drivers: Driver[], vehicle
 export function parseAldreesDate(value: unknown): string {
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
   if (typeof value === 'number' && value > 20_000 && value < 100_000) {
-    const parsed = XLSX.SSF.parse_date_code(value);
-    if (parsed) return `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+    const parsed = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000);
+    return parsed.toISOString().slice(0, 10);
   }
   const text = digitNormalize(value).trim();
+  const compact = text.match(/^(\d{4})(\d{2})(\d{2})(?:\D.*)?$/);
+  if (compact) return validDate(compact[1], compact[2], compact[3]);
   const iso = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
   if (iso) return validDate(iso[1], iso[2], iso[3]);
-  const dmy = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-  if (dmy) return validDate(dmy[3], dmy[2], dmy[1]);
+  const dmy = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/);
+  if (dmy) {
+    const year = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+    const first = Number(dmy[1]);
+    const second = Number(dmy[2]);
+    return first > 12 && second <= 12
+      ? validDate(year, String(second), String(first))
+      : second > 12 && first <= 12
+        ? validDate(year, String(first), String(second))
+        : validDate(year, dmy[2], dmy[1]);
+  }
+  const monthNames: Record<string, number> = {
+    jan: 1, january: 1, 'يناير': 1, 'كانون الثاني': 1,
+    feb: 2, february: 2, 'فبراير': 2, 'شباط': 2,
+    mar: 3, march: 3, 'مارس': 3, 'اذار': 3, 'آذار': 3,
+    apr: 4, april: 4, 'ابريل': 4, 'أبريل': 4, 'نيسان': 4,
+    may: 5, 'مايو': 5, 'ايار': 5, 'أيار': 5,
+    jun: 6, june: 6, 'يونيو': 6, 'حزيران': 6,
+    jul: 7, july: 7, 'يوليو': 7, 'تموز': 7,
+    aug: 8, august: 8, 'اغسطس': 8, 'أغسطس': 8, 'آب': 8,
+    sep: 9, sept: 9, september: 9, 'سبتمبر': 9, 'ايلول': 9, 'أيلول': 9,
+    oct: 10, october: 10, 'اكتوبر': 10, 'أكتوبر': 10, 'تشرين الاول': 10, 'تشرين الأول': 10,
+    nov: 11, november: 11, 'نوفمبر': 11, 'تشرين الثاني': 11,
+    dec: 12, december: 12, 'ديسمبر': 12, 'كانون الاول': 12, 'كانون الأول': 12,
+  };
+  const normalizedMonthText = text.toLowerCase().replace(/[،,]/g, ' ').replace(/\s+/g, ' ').trim();
+  const named = normalizedMonthText.match(/^(\d{1,2})[-\s/]+(.+?)[-\s/]+(\d{2}|\d{4})(?:\s+.*)?$/) ||
+    normalizedMonthText.match(/^(.+?)[-\s/]+(\d{1,2})[-\s/,]+(\d{2}|\d{4})(?:\s+.*)?$/);
+  if (named) {
+    const monthFirst = /^[a-z\u0600-\u06ff]/i.test(named[1]);
+    const day = monthFirst ? named[2] : named[1];
+    const monthText = monthFirst ? named[1] : named[2];
+    const yearText = named[3];
+    const month = monthNames[monthText.trim()];
+    if (month) return validDate(yearText.length === 2 ? `20${yearText}` : yearText, String(month), day);
+  }
   return '';
 }
 
@@ -537,21 +573,28 @@ export async function parseAldreesFuelReport(
       return index >= 0 ? cells[index] : '';
     };
     const rawPlate = plateIndex >= 0 ? cells[plateIndex] : '';
+    const normalizedPlate = normalizeText(rawPlate);
     const date = parseAldreesDate(value('date'));
     const liters = parseAldreesDecimal(value('liters'));
     const totalCost = parseAldreesDecimal(value('total'));
-    if (!date && !liters && !totalCost && !normalizeText(rawPlate)) return null;
+    const transaction = normalizeText(value('transaction'));
+    const reference = referenceIndex >= 0 ? normalizeText(cells[referenceIndex]) : '';
+    const driverName = driverIndex >= 0 ? normalizeText(cells[driverIndex]) : '';
+    const repeatedHeader = cells.map(normalizeHeader).some((cell) =>
+      /^(التاريخ|date|رقم الحركه|رقم الحركة|transaction)/.test(cell));
+    const hasTransactionIdentity = !!(normalizedPlate || transaction || reference || driverName);
+    if (repeatedHeader || (!date && !hasTransactionIdentity)) return null;
     const pricePerLiter = parseAldreesDecimal(value('price'));
     const row: AldreesFuelRow = {
       date,
       periodStart,
       periodEnd,
       periodType: classifyAldreesPeriod(periodStart, periodEnd),
-      customerReference: referenceIndex >= 0 ? normalizeText(cells[referenceIndex]) : '',
+      customerReference: reference,
       driverId: '',
-      driverName: driverIndex >= 0 ? normalizeText(cells[driverIndex]) : '',
+      driverName,
       vehicleId: '',
-      vehiclePlate: normalizeText(rawPlate),
+      vehiclePlate: normalizedPlate,
       transactionNumber: normalizeText(value('transaction')),
       invoiceNumber: normalizeText(value('invoice')),
       gasStation: normalizeText(value('station')),
