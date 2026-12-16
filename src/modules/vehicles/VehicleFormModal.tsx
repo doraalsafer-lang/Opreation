@@ -386,6 +386,7 @@ export const VehicleFormModal: React.FC<VehicleFormModalProps> = ({
                   onChange={(e) => setStatus(e.target.value as VehicleStatus)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white outline-hidden"
                 >
+                  <option value="active">نشطة (Active)</option>
                   <option value="available">متاحة (Available)</option>
                   <option value="assigned">مسندة (Assigned)</option>
                   <option value="in_operation">قيد التشغيل (In Operation)</option>

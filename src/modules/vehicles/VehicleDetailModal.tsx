@@ -821,6 +821,9 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
                     <div>
                       <p className="font-bold text-slate-800">{m.workshopName}</p>
                       <p className="text-slate-500 text-[10px]">{m.date} • {m.description}</p>
+                      {m.accidentId && <p className="mt-1 text-[10px] font-bold text-rose-700">
+                        {accidentHistory.find((accident) => accident.id === m.accidentId)?.accidentNumber || `مرتبط بالحادث ${m.accidentId}`}
+                      </p>}
                     </div>
                     <span className="font-bold text-slate-800">{m.actualCost || m.estimatedCost} ر.س</span>
                   </div>
@@ -838,8 +841,9 @@ export const VehicleDetailModal: React.FC<VehicleDetailModalProps> = ({
                 accidentHistory.map((a) => (
                   <div key={a.id} className="p-3 bg-rose-50/50 rounded-xl border border-rose-100 text-xs flex justify-between items-center">
                     <div>
-                      <p className="font-bold text-slate-800">{a.location}</p>
+                      <p className="font-bold text-slate-800">{a.accidentNumber || a.location}</p>
                       <p className="text-slate-500 text-[10px]">{a.date} {a.time} • {a.description}</p>
+                      {a.linkedMaintenanceRecordId && <p className="mt-1 text-[10px] font-bold text-amber-700">مرتبطة بسجل صيانة وورشة مكتمل</p>}
                     </div>
                     <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-rose-100 text-rose-800">
                       {a.severity}

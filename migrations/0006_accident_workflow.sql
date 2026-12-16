@@ -27,6 +27,7 @@ ALTER TABLE accidents ADD COLUMN sparePartsType TEXT;
 ALTER TABLE accidents ADD COLUMN maintenanceLaborCost REAL DEFAULT 0;
 ALTER TABLE accidents ADD COLUMN totalRepairCost REAL DEFAULT 0;
 ALTER TABLE accidents ADD COLUMN linkedMaintenanceRecordId TEXT;
+ALTER TABLE accidents ADD COLUMN vehicleStatusBeforeAccident TEXT;
 ALTER TABLE accidents ADD COLUMN driverLiabilityAmount REAL DEFAULT 0;
 ALTER TABLE accidents ADD COLUMN payrollDeductionPosted INTEGER DEFAULT 0;
 ALTER TABLE accidents ADD COLUMN payrollDeductionMode TEXT;

@@ -14,6 +14,7 @@ interface AccidentRow {
   operationsApproved?: number | null;
   payrollDeductionPosted?: number | null;
   linkedAdvanceOrDeductionId?: string | null;
+  vehicleStatusBeforeAccident?: string | null;
   driverLiabilityAmount?: number | null;
   [key: string]: unknown;
 }
@@ -184,7 +185,8 @@ export async function ensureAccidentWorkflowSchema(db: D1Database): Promise<void
     estimationSent: 'INTEGER DEFAULT 0', estimationSentAt: 'TEXT', maintenanceDate: 'TEXT', workshopName: 'TEXT',
     sparePartsDescription: 'TEXT', sparePartsCost: 'REAL DEFAULT 0', sparePartsType: 'TEXT',
     maintenanceLaborCost: 'REAL DEFAULT 0', totalRepairCost: 'REAL DEFAULT 0', linkedMaintenanceRecordId: 'TEXT',
-    driverLiabilityAmount: 'REAL DEFAULT 0', payrollDeductionPosted: 'INTEGER DEFAULT 0', payrollDeductionMode: 'TEXT',
+    vehicleStatusBeforeAccident: 'TEXT', driverLiabilityAmount: 'REAL DEFAULT 0',
+    payrollDeductionPosted: 'INTEGER DEFAULT 0', payrollDeductionMode: 'TEXT',
     payrollInstallmentsCount: 'INTEGER DEFAULT 1', linkedAdvanceOrDeductionId: 'TEXT', najmDocUrl: 'TEXT',
     accidentPhotoUrls: 'TEXT', estimationDocUrl: 'TEXT', partsInvoiceDocUrl: 'TEXT', workshopInvoiceDocUrl: 'TEXT',
     afterRepairPhotoUrls: 'TEXT', notes: 'TEXT', operationsApproved: 'INTEGER DEFAULT 0', operationsApprovedById: 'TEXT',
@@ -235,15 +237,27 @@ export async function saveAccidentWorkflow(
   const accident = normalizedAccident(existing, body, id, accidentNumber, now);
   if (!accident.vehicleId || !accident.driverId) throw new Error('المركبة والمندوب مطلوبان لتسجيل الحادث');
 
-  const vehicle = await db.prepare('SELECT id, plateNumber FROM vehicles WHERE id = ?').bind(accident.vehicleId)
-    .first<{ id: string; plateNumber?: string }>();
+  const vehicle = await db.prepare('SELECT id, plateNumber, status FROM vehicles WHERE id = ?').bind(accident.vehicleId)
+    .first<{ id: string; plateNumber?: string; status?: string }>();
   if (!vehicle) throw new Error('المركبة المرتبطة بالحادث غير موجودة');
+  if (!existing) {
+    const openAccident = await db.prepare(`SELECT id FROM accidents
+      WHERE vehicleId = ? AND id <> ? AND workflowStage <> 'approved' AND COALESCE(operationsApproved, 0) = 0 LIMIT 1`)
+      .bind(accident.vehicleId, id).first<{ id: string }>();
+    if (openAccident) throw new Error(`للمركبة حادث مفتوح بالفعل (${openAccident.id})؛ أكمل مساره قبل تسجيل حادث جديد`);
+  }
   const driver = await db.prepare('SELECT id, fullName, iqamaNumber FROM drivers WHERE id = ?').bind(accident.driverId)
     .first<{ id: string; fullName?: string; iqamaNumber?: string }>();
   if (!driver) throw new Error('المندوب المرتبط بالحادث غير موجود');
   accident.vehiclePlate = String(accident.vehiclePlate || vehicle.plateNumber || '');
   accident.driverName = String(accident.driverName || driver.fullName || '');
   accident.driverIqama = String(accident.driverIqama || driver.iqamaNumber || '');
+  const wasStoppedForAccident = Boolean(existing?.vehicleStatusBeforeAccident);
+  if (!existing && boolInt(body.stopVehicle) === 1) {
+    accident.vehicleStatusBeforeAccident = vehicle.status || 'available';
+  } else if (!accident.vehicleStatusBeforeAccident && wasStoppedForAccident) {
+    accident.vehicleStatusBeforeAccident = existing?.vehicleStatusBeforeAccident;
+  }
   const needsMaintenanceRecord = (accident.workflowStage === 'in_maintenance' || accident.workflowStage === 'approved') &&
     Boolean(accident.workshopName) && (Number(accident.sparePartsCost) > 0 || Number(accident.maintenanceLaborCost) > 0);
   if (needsMaintenanceRecord) {
@@ -259,11 +273,18 @@ export async function saveAccidentWorkflow(
   const upsert = `${insert} ON CONFLICT(id) DO UPDATE SET ${safeFields.filter((field) => field !== 'id').map((field) => `"${field}" = excluded."${field}"`).join(', ')}`;
   const statements: D1PreparedStatement[] = [db.prepare(upsert).bind(...safe)];
 
-  if (!existing && boolInt(body.stopVehicle) === 1) {
+  const keepVehicleStopped = !approvalRequested && (
+    (!existing && boolInt(body.stopVehicle) === 1) ||
+    (Boolean(existing) && (wasStoppedForAccident || boolInt(body.stopVehicle) === 1))
+  );
+  if (keepVehicleStopped) {
     statements.push(db.prepare("UPDATE vehicles SET status = 'accident', updatedAt = ? WHERE id = ?").bind(now, accident.vehicleId));
   }
   if (approvalRequested && boolInt(body.restoreVehicleToService) === 1) {
-    statements.push(db.prepare("UPDATE vehicles SET status = 'active', updatedAt = ? WHERE id = ?").bind(now, accident.vehicleId));
+    const previousStatus = String(accident.vehicleStatusBeforeAccident || 'available');
+    const restoredStatus = ['active', 'available', 'assigned', 'in_operation'].includes(previousStatus) ? previousStatus : 'available';
+    statements.push(db.prepare('UPDATE vehicles SET status = ?, updatedAt = ? WHERE id = ?')
+      .bind(restoredStatus, now, accident.vehicleId));
   }
   if (needsMaintenanceRecord) {
     const maintenanceId = String(accident.linkedMaintenanceRecordId);

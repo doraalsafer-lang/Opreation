@@ -2219,6 +2219,24 @@ export async function onRequestPut(context: any): Promise<Response> {
     if (realTable === 'violations' || realTable === 'cash_settlements') await ensurePayrollGuardSchema(db, 'source');
 
     const body = await readJsonBody(context.request);
+    if (realTable === 'maintenance_records' && recordId) {
+      const linkedMaintenance = await db.prepare('SELECT accidentId FROM maintenance_records WHERE id = ?')
+        .bind(decodeURIComponent(recordId)).first<{ accidentId?: string | null }>();
+      if (linkedMaintenance?.accidentId) {
+        return jsonResponse({ error: 'سجل صيانة الحادث يُعدّل من شاشة الحوادث للحفاظ على تطابق التكاليف والمرحلة' }, 409);
+      }
+    }
+    if (realTable === 'vehicles' && recordId && body.status && body.status !== 'accident') {
+      await ensureAccidentWorkflowSchema(db);
+      const openAccident = await db.prepare(`SELECT accidentNumber, id FROM accidents
+        WHERE vehicleId = ? AND workflowStage <> 'approved' AND COALESCE(operationsApproved, 0) = 0 LIMIT 1`)
+        .bind(decodeURIComponent(recordId)).first<{ accidentNumber?: string | null; id: string }>();
+      if (openAccident) {
+        return jsonResponse({
+          error: `لا يمكن تغيير حالة المركبة أثناء الحادث المفتوح ${String(openAccident.accidentNumber || openAccident.id)}؛ أكمل الاعتماد من شاشة الحوادث`,
+        }, 409);
+      }
+    }
     if (realTable === 'accidents') {
       if (!recordId) return jsonResponse({ error: 'معرف الحادث مفقود' }, 400);
       const accident = await saveAccidentWorkflow(db, authUser, body, decodeURIComponent(recordId));
@@ -2718,6 +2736,13 @@ export async function onRequestDelete(context: any): Promise<Response> {
 
     const db = context.env?.DB as D1Database | undefined;
     if (!db) throw new Error('قاعدة البيانات غير متصلة');
+    if (realTable === 'maintenance_records') {
+      const linkedMaintenance = await db.prepare('SELECT accidentId FROM maintenance_records WHERE id = ?')
+        .bind(decodeURIComponent(recordId)).first<{ accidentId?: string | null }>();
+      if (linkedMaintenance?.accidentId) {
+        return jsonResponse({ error: 'لا يمكن حذف سجل صيانة مرتبط بحادث؛ حدّث أو احذف مسار الحادث نفسه' }, 409);
+      }
+    }
     if (realTable === 'recycle_bin' && authUser.role !== 'admin') {
       await ensureRecycleBinSchema(db);
       const cleanup = await db.prepare(`DELETE FROM recycle_bin WHERE id = ? AND deletedByUserId = ?

@@ -15,7 +15,7 @@ import { MaintenanceFormModal } from './MaintenanceFormModal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import { DeleteWithPasswordModal } from '../../components/common/DeleteWithPasswordModal';
 import { FinancialOperatorBadge } from '../../components/common/FinancialOperatorBadge';
-import { MaintenanceRecord, MaintenanceStatus, Vehicle } from '../../types';
+import { AccidentRecord, MaintenanceRecord, MaintenanceStatus, Vehicle } from '../../types';
 import {
   subscribeToCollection,
   createDocument,
@@ -34,6 +34,7 @@ export const MaintenanceManagement: React.FC = () => {
 
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [accidents, setAccidents] = useState<AccidentRecord[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<MaintenanceRecord | null>(null);
   const [recordToDelete, setRecordToDelete] = useState<MaintenanceRecord | null>(null);
@@ -41,8 +42,12 @@ export const MaintenanceManagement: React.FC = () => {
   useEffect(() => {
     const unsub = subscribeToCollection<MaintenanceRecord>('maintenance_records', setRecords);
     async function loadVehicles() {
-      const v = await fetchCollection<Vehicle>('vehicles');
-      setVehicles(v);
+      const [vehicleRows, accidentRows] = await Promise.all([
+        fetchCollection<Vehicle>('vehicles'),
+        fetchCollection<AccidentRecord>('accidents'),
+      ]);
+      setVehicles(vehicleRows);
+      setAccidents(accidentRows);
     }
     loadVehicles();
     return () => unsub();
@@ -131,6 +136,7 @@ export const MaintenanceManagement: React.FC = () => {
   const requestedCount = records.filter((r) => r.status === 'requested').length;
   const completedCount = records.filter((r) => r.status === 'completed').length;
   const totalSpend = records.reduce((acc, r) => acc + (r.actualCost || r.estimatedCost || 0), 0);
+  const accidentRepairs = records.filter((record) => Boolean(record.accidentId)).length;
 
   const getVehiclePlate = (vId: string) => {
     const v = vehicles.find((item) => item.id === vId);
@@ -159,6 +165,9 @@ export const MaintenanceManagement: React.FC = () => {
         <div>
           <span className="font-semibold text-slate-800 block">{m.workshopName}</span>
           <span className="text-[10px] text-slate-400 capitalize">{m.maintenanceType.replace('_', ' ')}</span>
+          {m.accidentId && <span className="mt-1 block w-fit rounded-md bg-rose-50 px-2 py-0.5 text-[9px] font-black text-rose-700">
+            {accidents.find((accident) => accident.id === m.accidentId)?.accidentNumber || `حادث ${m.accidentId}`}
+          </span>}
         </div>
       ),
     },
@@ -239,7 +248,7 @@ export const MaintenanceManagement: React.FC = () => {
               إكمال
             </button>
           )}
-          {currentUser?.role !== 'stakeholder' && <button
+          {!m.accidentId && currentUser?.role !== 'stakeholder' && <button
             onClick={() => {
               setEditingRecord(m);
               setIsModalOpen(true);
@@ -248,7 +257,8 @@ export const MaintenanceManagement: React.FC = () => {
           >
             <Edit2 className="w-4 h-4" />
           </button>}
-          {canAccess(['general_manager']) && (
+          {m.accidentId && <span className="text-[9px] font-bold text-slate-400">إدارة من شاشة الحوادث</span>}
+          {!m.accidentId && canAccess(['general_manager']) && (
             <button
               onClick={() => setRecordToDelete(m)}
               className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
@@ -285,7 +295,7 @@ export const MaintenanceManagement: React.FC = () => {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
         <StatCard
           title="قيد التنفيذ في الورش"
           value={inProgressCount}
@@ -306,6 +316,13 @@ export const MaintenanceManagement: React.FC = () => {
           subtitle="عادت للخدمة"
           icon={CheckCircle2}
           colorScheme="emerald"
+        />
+        <StatCard
+          title="صيانات الحوادث المرتبطة"
+          value={accidentRepairs}
+          subtitle="متزامنة مع ملفات الحوادث"
+          icon={AlertTriangle}
+          colorScheme="rose"
         />
         <StatCard
           title="إجمالي تكاليف الصيانة"

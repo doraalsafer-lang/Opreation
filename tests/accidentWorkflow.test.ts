@@ -89,6 +89,7 @@ test('accident workflow synchronizes vehicle, maintenance, documents, approval a
       insuranceClaimStatus: 'pending', stopVehicle: true,
     });
     assert.equal(reported.accidentNumber, 'ACC-2026-0001');
+    assert.equal(reported.vehicleStatusBeforeAccident, 'active');
     assert.equal(sqlite.prepare('SELECT status FROM vehicles WHERE id = ?').get('v1')?.status, 'accident');
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE action = 'ACCIDENT_REPORTED'").get()?.count, 1);
 
@@ -111,6 +112,8 @@ test('accident workflow synchronizes vehicle, maintenance, documents, approval a
       sparePartsDescription: 'صدام أمامي محدث', sparePartsCost: 650, maintenanceLaborCost: 400,
     }, 'a1');
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM maintenance_records WHERE accidentId = 'a1'").get()?.count, 1);
+    assert.equal(sqlite.prepare("SELECT maintenanceType, workshopName FROM maintenance_records WHERE accidentId = 'a1'").get()?.maintenanceType, 'صيانة حادث');
+    assert.equal(sqlite.prepare("SELECT maintenanceType, workshopName FROM maintenance_records WHERE accidentId = 'a1'").get()?.workshopName, 'ورشة الاختبار');
 
     await saveAccidentWorkflow(db, manager, {
       workflowStage: 'approved', operationsApproved: 1, restoreVehicleToService: true,

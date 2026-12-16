@@ -110,7 +110,7 @@ export interface Driver {
   updatedAt?: string;
 }
 
-export type VehicleStatus = 'available' | 'assigned' | 'in_operation' | 'maintenance' | 'accident' | 'inactive' | 'sold';
+export type VehicleStatus = 'active' | 'available' | 'assigned' | 'in_operation' | 'maintenance' | 'accident' | 'inactive' | 'sold';
 
 export type VehicleShiftType = 'day_shift' | 'night_shift' | 'custom_shift';
 export type ShiftStatus = 'active' | 'completed' | 'scheduled' | 'cancelled';
@@ -293,7 +293,7 @@ export interface FuelRecord {
   updatedAt?: string;
 }
 
-export type MaintenanceType = 'periodic' | 'oil_change' | 'tires' | 'brakes' | 'engine' | 'electrical' | 'ac' | 'emergency_repair' | 'other';
+export type MaintenanceType = 'periodic' | 'oil_change' | 'tires' | 'brakes' | 'engine' | 'electrical' | 'ac' | 'emergency_repair' | 'other' | 'صيانة حادث';
 export type MaintenanceStatus = 'requested' | 'approved' | 'in_progress' | 'completed' | 'cancelled';
 export type PriorityLevel = 'low' | 'medium' | 'high' | 'urgent';
 
@@ -595,6 +595,7 @@ export interface AccidentRecord {
   maintenanceLaborCost: number;
   totalRepairCost: number;
   linkedMaintenanceRecordId?: string;
+  vehicleStatusBeforeAccident?: string;
   driverLiabilityAmount: number;
   payrollDeductionPosted: number | boolean;
   payrollDeductionMode?: AccidentPayrollDeductionMode;

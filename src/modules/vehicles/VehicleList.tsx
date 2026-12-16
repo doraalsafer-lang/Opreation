@@ -211,10 +211,12 @@ export const VehicleList: React.FC = () => {
   const inOperationCount = vehicles.filter((v) => v.status === 'in_operation').length;
   const availableCount = vehicles.filter((v) => v.status === 'available').length;
   const maintenanceCount = vehicles.filter((v) => v.status === 'maintenance').length;
+  const accidentCount = vehicles.filter((v) => v.status === 'accident').length;
 
   const nowTime = new Date().getTime();
 
   const statusBadges: Record<VehicleStatus, { label: string; color: string }> = {
+    active: { label: tx('نشطة', 'Active'), color: 'bg-emerald-100 text-emerald-800' },
     available: { label: tx('متاحة', 'Available'), color: 'bg-blue-100 text-blue-800' },
     assigned: { label: tx('مسندة', 'Assigned'), color: 'bg-indigo-100 text-indigo-800' },
     in_operation: { label: tx('بالخدمة', 'In Operation'), color: 'bg-emerald-100 text-emerald-800' },
@@ -473,7 +475,7 @@ export const VehicleList: React.FC = () => {
       {activeSubTab === 'fleet' && (
         <div className="space-y-6">
           {/* KPI Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
             <StatCard
               title={tx('إجمالي المركبات', 'Total Vehicles')}
               value={vehicles.length}
@@ -501,6 +503,13 @@ export const VehicleList: React.FC = () => {
               subtitle={tx('أوامر إصلاح نشطة', 'Active work orders')}
               icon={Wrench}
               colorScheme="amber"
+            />
+            <StatCard
+              title={tx('موقوفة بسبب حادث', 'Stopped by Accident')}
+              value={accidentCount}
+              subtitle={tx('مرتبطة بمسار حادث مفتوح', 'Linked to an open accident workflow')}
+              icon={AlertTriangle}
+              colorScheme="rose"
             />
           </div>
 
