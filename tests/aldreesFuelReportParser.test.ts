@@ -151,6 +151,46 @@ test('parses official RDLC sparse duplicate-reference columns and VAT totals', a
   });
 });
 
+test('auto-detects clean template periods and raw Aldrees XLSX metadata without row dates', async () => {
+  const clean = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(clean, XLSX.utils.aoa_to_sheet([
+    [...ALDREES_TEMPLATE_HEADERS],
+    ['2026-12-01', '2026-12-16', '8584LDA', 'REF-100', 'شريحة الكترونية', 'بنزين 91', 'بنزين 91', 40, 2.5, 100, 15, 115],
+  ]), 'template');
+  const cleanBytes = new Uint8Array(XLSX.write(clean, { type: 'array', bookType: 'xlsx' }));
+  const cleanParsed = await parseAldreesFuelReport(cleanBytes, { fileName: 'aldrees-fuel-import-template.xlsx' });
+  assert.equal(cleanParsed.rows.length, 1);
+  assert.deepEqual(
+    [cleanParsed.rows[0].date, cleanParsed.rows[0].periodStart, cleanParsed.rows[0].periodEnd],
+    ['2026-12-16', '2026-12-01', '2026-12-16'],
+  );
+  assert.equal(cleanParsed.rows[0].pricePerLiter, 2.5);
+
+  const matrix: unknown[][] = Array.from({ length: 16 }, (_, index) => index === 13
+    ? ['', 'الفترة', '01/12/2026 To 16/12/2026']
+    : []);
+  matrix[16] = ['', 'لوحة / بطاقة', 'رقم مرجع العميل', 'نوع الخدمة', 'رقم مرجع العميل', 'الكمية', 'المبلغ', 'الضريبة', 'شامل الضريبة'];
+  for (let index = 0; index < 19; index++) {
+    matrix.push(['', index % 2 ? '3123.أ.ط.ص' : '8584LDA', 'شيخ علي', 'شريحة الكترونية',
+      index % 2 ? 'ديزل' : 'بنزين 91', 40, 100, 15, 115]);
+  }
+  matrix.push(['إجمالي']);
+  matrix.push(['استخدام الوقود']);
+  const raw = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(raw, XLSX.utils.aoa_to_sheet(matrix), 'rdlcWAIEARFleetWiseFuelUsageVAT');
+  const rawBytes = new Uint8Array(XLSX.write(raw, { type: 'array', bookType: 'xlsx' }));
+  const rawParsed = await parseAldreesFuelReport(rawBytes, {
+    fileName: 'تقرير المركبات مصنف بالوقود المستخدم (1).xlsx',
+  });
+  assert.equal(rawParsed.rows.length, 19);
+  assert.equal(rawParsed.periodStart, '2026-12-01');
+  assert.equal(rawParsed.periodEnd, '2026-12-16');
+  assert.ok(rawParsed.rows.every((row) =>
+    row.date === '2026-12-16' && row.pricePerLiter === 2.5 &&
+    row.driverName === 'شيخ علي' && (row.fuelType === 'بنزين 91' || row.fuelType === 'ديزل')));
+  assert.doesNotMatch(rawParsed.warnings.join(' '), /تعذر قراءة تاريخ|استخدام الوقود|رقم المركبة مفقود/);
+});
+
 test('classifies parsed date ranges and footer differences', async () => {
   assert.deepEqual(parseAldreesPeriod('01/11/2026 - 07/11/2026'), {
     periodStart: '2026-11-01', periodEnd: '2026-11-07', periodType: 'weekly',

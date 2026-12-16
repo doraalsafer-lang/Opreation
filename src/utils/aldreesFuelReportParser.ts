@@ -334,6 +334,8 @@ const looksLikeZip = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x
 const looksLikeOle = (bytes: Uint8Array) => bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
 
 const aliases = {
+  periodFrom: ['الفترة من', 'من الفترة', 'period from', 'from date', 'start date'],
+  periodTo: ['الفترة إلى', 'الفترة الي', 'إلى الفترة', 'الى الفترة', 'period to', 'to date', 'end date'],
   date: ['التاريخ', 'تاريخ الحركة', 'تاريخ العملية', 'date', 'transaction date'],
   transaction: ['رقم الحركة', 'رقم العملية', 'رقم المعاملة', 'transaction number', 'transaction no'],
   invoice: ['رقم الفاتورة', 'invoice number', 'invoice no'],
@@ -461,7 +463,7 @@ function collectFooterIndexes(matrix: unknown[][], headerRow: number): number[] 
   return matrix.map((row, index) => {
     if (index <= headerRow) return -1;
     const label = row.map(normalizeHeader).join(' ');
-    return /اجمالي|إجمالي|grand total|report total/.test(label) ? index : -1;
+    return /اجمالي|إجمالي|grand total|report total|استخدام الوقود|fuel usage|summary/.test(label) ? index : -1;
   }).filter((index) => index >= 0);
 }
 
@@ -515,7 +517,7 @@ export function matchAldreesRows(
       vehicleId: vehicle?.id || row.vehicleId,
       vehiclePlate: vehicle?.plateNumber || row.vehiclePlate,
       driverId: driver?.id || '',
-      driverName: driver?.fullName || '',
+      driverName: driver?.fullName || (drivers.length ? '' : row.driverName),
     };
   });
 }
@@ -543,7 +545,6 @@ export async function parseAldreesFuelReport(
     };
   }
   const headers = selected.matrix[selected.headerRow].map((cell) => normalizeText(cell));
-  const allRows = selected.matrix.slice(selected.headerRow + 1);
   const footerIndexes = collectFooterIndexes(selected.matrix, selected.headerRow);
   const dataEnd = footerIndexes[0] ?? selected.matrix.length;
   const dataRows = selected.matrix.slice(selected.headerRow + 1, dataEnd);
@@ -574,22 +575,30 @@ export async function parseAldreesFuelReport(
     };
     const rawPlate = plateIndex >= 0 ? cells[plateIndex] : '';
     const normalizedPlate = normalizeText(rawPlate);
-    const date = parseAldreesDate(value('date'));
+    const rowPeriodStart = parseAldreesDate(value('periodFrom'));
+    const rowPeriodEnd = parseAldreesDate(value('periodTo'));
+    const explicitDate = parseAldreesDate(value('date'));
     const liters = parseAldreesDecimal(value('liters'));
     const totalCost = parseAldreesDecimal(value('total'));
-    const transaction = normalizeText(value('transaction'));
     const reference = referenceIndex >= 0 ? normalizeText(cells[referenceIndex]) : '';
-    const driverName = driverIndex >= 0 ? normalizeText(cells[driverIndex]) : '';
+    const driverName = driverIndex >= 0 ? normalizeText(cells[driverIndex]) : reference;
     const repeatedHeader = cells.map(normalizeHeader).some((cell) =>
       /^(التاريخ|date|رقم الحركه|رقم الحركة|transaction)/.test(cell));
-    const hasTransactionIdentity = !!(normalizedPlate || transaction || reference || driverName);
-    if (repeatedHeader || (!date && !hasTransactionIdentity)) return null;
-    const pricePerLiter = parseAldreesDecimal(value('price'));
+    if (repeatedHeader || !normalizedPlate || !Number.isFinite(liters) || liters <= 0) return null;
+    const resolvedPeriodStart = rowPeriodStart || periodStart;
+    const resolvedPeriodEnd = rowPeriodEnd || periodEnd;
+    const date = explicitDate || resolvedPeriodEnd || resolvedPeriodStart;
+    const providedUnitPrice = parseAldreesDecimal(value('price'));
+    const pricePerLiter = providedUnitPrice > 0
+      ? providedUnitPrice
+      : liters > 0 && totalCost > 0
+        ? Number((totalCost / liters).toFixed(2))
+        : 0;
     const row: AldreesFuelRow = {
       date,
-      periodStart,
-      periodEnd,
-      periodType: classifyAldreesPeriod(periodStart, periodEnd),
+      periodStart: resolvedPeriodStart || date,
+      periodEnd: resolvedPeriodEnd || date,
+      periodType: classifyAldreesPeriod(resolvedPeriodStart || date, resolvedPeriodEnd || date),
       customerReference: reference,
       driverId: '',
       driverName,
@@ -625,9 +634,9 @@ export async function parseAldreesFuelReport(
   periodStart = periodStart || matched.map((row) => row.date).filter(Boolean).sort()[0] || '';
   periodEnd = periodEnd || matched.map((row) => row.date).filter(Boolean).sort().at(-1) || periodStart;
   matched.forEach((row) => {
-    row.periodStart = periodStart;
-    row.periodEnd = periodEnd;
-    row.periodType = classifyAldreesPeriod(periodStart, periodEnd);
+    row.periodStart = row.periodStart || periodStart;
+    row.periodEnd = row.periodEnd || periodEnd;
+    row.periodType = classifyAldreesPeriod(row.periodStart, row.periodEnd);
   });
   const actualLiters = +matched.reduce((sum, row) => sum + row.liters, 0).toFixed(3);
   const actualTotalCost = +matched.reduce((sum, row) => sum + row.totalWithVat, 0).toFixed(2);
