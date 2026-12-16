@@ -1900,6 +1900,12 @@ export async function onRequestPost(context: any): Promise<Response> {
           body.totalCost === null || body.totalCost === '' || !Number.isFinite(Number(body.totalCost)) || Number(body.totalCost) <= 0) {
         return jsonResponse({ error: 'بيانات سجل الوقود غير صالحة' }, 400);
       }
+      const driverColumns = await getTableColumns(db, 'drivers');
+      if (driverColumns.has('id') && driverColumns.has('fullName')) {
+        const fuelDriver = await db.prepare('SELECT fullName FROM drivers WHERE id = ?').bind(body.driverId)
+          .first<{ fullName?: string }>();
+        if (fuelDriver?.fullName) body.driverName = fuelDriver.fullName;
+      }
       body.approvalStatus = 'pending';
       body.fuelRevision = 0;
       body.fuelAccountingVersion = 1;

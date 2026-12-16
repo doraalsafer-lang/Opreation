@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as XLSX from 'xlsx';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import type { Driver, Vehicle } from '../src/types';
+import type { Driver, FuelChip, Vehicle } from '../src/types';
 import {
   ALDREES_TEMPLATE_HEADERS,
   buildAldreesTemplateCsv,
@@ -90,6 +90,33 @@ test('normalizes and matches Saudi plates independent of RTL letter/digit order'
   }], { drivers: [driver], vehicles: [vehicle] });
   assert.equal(matched[0].driverId, 'd1');
   assert.equal(matched[0].vehicleId, 'v1');
+});
+
+test('fuel driver matching prioritizes an exact reference and rejects ambiguous names', () => {
+  const other = {
+    ...driver, id: 'd2', fullName: 'أحمد محمد علي', riderId: 'REF-200', iqamaNumber: '2450000002',
+  };
+  const chip = {
+    id: 'chip-1', chipNumber: 'CARD-99', accountNumber: 'ACCOUNT-99', driverId: 'd1',
+  } as FuelChip;
+  const source = {
+    date: '2026-11-01', customerReference: 'REF-100', driverName: 'أحمد محمد علي',
+    vehiclePlate: vehicle.plateNumber, liters: 10, totalCost: 20, referenceName: 'اسم غير مطابق',
+  };
+  const exactReference = matchAldreesRows([source], { drivers: [other, driver], vehicles: [vehicle] });
+  assert.equal(exactReference[0].driverId, 'd1');
+  assert.equal(exactReference[0].driverName, 'أحمد محمد');
+
+  const ambiguous = matchAldreesRows([{ ...source, customerReference: 'مرجع مجهول', driverName: 'أحمد محمد' }], {
+    drivers: [driver, { ...driver, id: 'd3', iqamaNumber: '2450000003' }], vehicles: [vehicle],
+  });
+  assert.equal(ambiguous[0].driverId, '');
+  assert.equal(ambiguous[0].driverName, '');
+
+  const byChip = matchAldreesRows([{ ...source, customerReference: 'CARD-99', driverName: '' }], {
+    drivers: [driver, other], vehicles: [vehicle], chips: [chip],
+  });
+  assert.equal(byChip[0].driverId, 'd1');
 });
 
 test('parses official RDLC sparse duplicate-reference columns and VAT totals', async () => {

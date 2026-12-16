@@ -336,6 +336,22 @@ export function summarizeDriverPerformance(
           sum + (record[metric] ?? 0) * performancePeriodDays(record.periodStart, record.periodEnd), 0) / coveredDays;
       }
     }
+    const threePlRecords = included.filter((record) => record.source === '3pl');
+    const hasCompleteThreePlScore = threePlRecords.length > 0 && threePlRecords.every((record) =>
+      typeof record.threePlScore === 'number' && Number.isFinite(record.threePlScore));
+    const threePlScore = hasCompleteThreePlScore
+      ? threePlRecords.reduce((sum, record) =>
+        sum + (record.threePlScore || 0) * performancePeriodDays(record.periodStart, record.periodEnd), 0) /
+        threePlRecords.reduce((sum, record) => sum + performancePeriodDays(record.periodStart, record.periodEnd), 0)
+      : null;
+    const threePlSegmentCounts = threePlRecords.reduce<Record<string, number>>((counts, record) => {
+      if (record.threePlSegment) counts[record.threePlSegment] = (counts[record.threePlSegment] || 0) + 1;
+      return counts;
+    }, {});
+    const qualitySegment = (Object.entries(threePlSegmentCounts)
+      .sort((left, right) => right[1] - left[1] || right[0].localeCompare(left[0]))[0]?.[0] ||
+      null) as DriverPerformanceSummary['qualitySegment'];
+    const usesThreePlScore = threePlRecords.length > 0 && included.length === threePlRecords.length;
     return {
       driver,
       records: included,
@@ -345,7 +361,12 @@ export function summarizeDriverPerformance(
       rates,
       ordersPerHour: totals && totals.workingHours > 0 ? totals.orders / totals.workingHours : null,
       kmPerOrder: totals && totals.orders > 0 ? totals.distanceKm / totals.orders : null,
-      score: totals && config && !boundaryRecords.length ? calculatePerformanceScore(totals, coveredDays, config, rates) : null,
+      score: usesThreePlScore
+        ? threePlScore
+        : totals && config && !boundaryRecords.length
+          ? calculatePerformanceScore(totals, coveredDays, config, rates)
+          : null,
+      qualitySegment,
       priority: null,
       missingDriver: !existingDriverIds.has(driver.id),
     };

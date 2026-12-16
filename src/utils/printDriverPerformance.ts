@@ -169,10 +169,13 @@ export function buildDriverPerformancePrintHtml(options: PerformancePrintOptions
     const context = records.length
       ? `${tx('المنصات', 'Platforms')}: ${platforms.join(' / ')} • ${tx('العقود', 'Contracts')}: ${contracts.join(' / ')}`
       : '';
-    const hasMissingRates = !!config && records.length > 0 &&
+    const usesThreePlScore = records.length > 0 && records.every((record) => record.source === '3pl');
+    const hasMissingRates = !usesThreePlScore && !!config && records.length > 0 &&
       PERFORMANCE_RATE_METRICS.some((metric) => config.weights[metric] > 0 && summary.rates[metric] === null);
     const status = !summary.totals ? tx('لا توجد بيانات أداء للفترة.', 'No performance data for this period.')
-      : !config ? tx('التقييم غير متاح حتى ضبط المعايير.', 'Score unavailable until settings are configured.')
+      : usesThreePlScore && summary.score === null
+        ? tx('قيمة الجودة الجاهزة أو التصنيف غير موجودة في تقرير 3PL.', 'The 3PL quality score or segment is missing from the report.')
+      : !usesThreePlScore && !config ? tx('التقييم غير متاح حتى ضبط المعايير.', 'Score unavailable until settings are configured.')
         : hasMissingRates ? tx('التقييم غير متاح لنقص نسبة محتسبة.', 'Score unavailable because a weighted rate is missing.') : '';
     const metricCards = [
       { label: tx('إجمالي الطلبات', 'Total orders'), value: number(summary.totals?.orders, 0),
@@ -202,7 +205,7 @@ export function buildDriverPerformancePrintHtml(options: PerformancePrintOptions
           ${context ? `<div class="perf-context"><span class="perf-context-part" data-driver-id="${escapeHtml(summary.driver.id)}">${escapeHtml(context)}</span></div>` : ''}
         </div>
         <div class="perf-rank"><span>${tx('أولوية الإسناد', 'Assignment priority')}</span>
-          <strong>${number(summary.priority, 0)}</strong><span>${tx('التقييم', 'Score')}: ${rate(summary.score)}</span></div>
+          <strong>${number(summary.priority, 0)}</strong><span>${tx('التقييم', 'Score')}: ${rate(summary.score)}${summary.qualitySegment ? ` • ${tx('التصنيف', 'Segment')}: ${escapeHtml(summary.qualitySegment)}` : ''}</span></div>
       </div>
       ${status ? `<div class="perf-status">${status}</div>` : ''}
       <div class="perf-kpis">${metricCards.map((card) => `<div class="perf-kpi">

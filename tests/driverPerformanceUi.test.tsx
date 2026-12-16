@@ -141,7 +141,8 @@ test('3PL rider, quality and distance reports merge into one dashboard performan
       actualWorkingHours: 200, completedDeliveries: 300, lostHours: 2, workingDays: 20, acceptanceRate: 95,
       payableKm: 0, cityName: 'Riyadh', contractName: 'Jahez', importId: 'i1' } as never],
     [{ driverId: 'd1', riderId: 'R-100', periodStart: '2026-11-01', periodEnd: '2026-11-30',
-      completedOrders: 100, completedOrdersInTime: 92, importId: 'i1' } as never],
+      completedOrders: 100, completedOrdersInTime: 92, finalDeliveryQualityScore: 94, segment: 'B', grossOrders: 100,
+      importId: 'i1' } as never],
     [{ driverId: 'd1', riderId: 'R-100', recordDate: '2026-11-30', periodStart: '2026-11-01', periodEnd: '2026-11-30',
       payableKm: 900, totalKm: 950, completedDeliveries: 40, importId: 'i1' } as never],
   );
@@ -153,6 +154,24 @@ test('3PL rider, quality and distance reports merge into one dashboard performan
   assert.equal(merged[0].distanceKm, 900);
   assert.equal(merged[0].acceptanceRate, 95);
   assert.equal(merged[0].deliveryRate, 92);
+  assert.equal(merged[0].threePlScore, 94);
+  assert.equal(merged[0].threePlSegment, 'B');
+  const evaluated = summarizeDriverPerformance([driver], merged, '2026-11-01', '2026-11-30', null)[0];
+  assert.equal(evaluated.score, 94);
+  assert.equal(evaluated.qualitySegment, 'B');
+  assert.equal(evaluated.priority, 1);
+  const threePlHtml = buildDriverPerformancePrintHtml({
+    summaries: [evaluated],
+    comparisonSummaries: [evaluated],
+    config: null,
+    periodStart: '2026-11-01',
+    periodEnd: '2026-11-30',
+    generatedAt: '2026-11-30T00:00:00Z',
+    language: 'en',
+  });
+  assert.match(threePlHtml, /Score: 94%/);
+  assert.match(threePlHtml, /Segment: B/);
+  assert.doesNotMatch(threePlHtml, /Score unavailable until settings are configured/);
 
   const notDuplicated = mergeThreePlPerformanceRecords(
     [driver],

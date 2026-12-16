@@ -89,6 +89,9 @@ export function mergeThreePlPerformanceRecords(
       workingHours: 0, orders: 0, delayMinutes: 0, distanceKm: 0, violations: 0,
       acceptanceRate: null as number | null, acceptanceWeight: 0,
       completedOrders: 0, completedInTime: 0, importIds: new Set<string>(),
+      qualityScoreTotal: 0, qualityScoreWeight: 0,
+      qualitySegment: null as DeliveryQuality3plRecord['segment'] | null,
+      qualitySegmentWeight: 0,
     };
     for (const row of rows) {
       if (row.importId) value.importIds.add(row.importId);
@@ -105,6 +108,16 @@ export function mergeThreePlPerformanceRecords(
         value.orders += Number(row.completedOrders) || 0;
         value.completedOrders += Number(row.completedOrders) || 0;
         value.completedInTime += Number(row.completedOrdersInTime) || 0;
+        const qualityWeight = Number(row.completedOrders) || Number(row.grossOrders) || 1;
+        const qualityScore = Number(row.finalDeliveryQualityScore);
+        if (Number.isFinite(qualityScore)) {
+          value.qualityScoreTotal += qualityScore * qualityWeight;
+          value.qualityScoreWeight += qualityWeight;
+        }
+        if (qualityWeight > value.qualitySegmentWeight && ['A', 'B', 'C', 'D', 'E'].includes(row.segment)) {
+          value.qualitySegment = row.segment;
+          value.qualitySegmentWeight = qualityWeight;
+        }
       } else {
         value.orders += Number(row.completedDeliveries) || 0;
         value.distanceKm += Number(row.payableKm) > 0 ? Number(row.payableKm) : (Number(row.totalKm) || 0);
@@ -117,6 +130,16 @@ export function mergeThreePlPerformanceRecords(
       value.completedOrders += Number(row.completedOrders) || 0;
       value.completedInTime += Number(row.completedOrdersInTime) || 0;
       if (row.importId) value.importIds.add(row.importId);
+      const qualityWeight = Number(row.completedOrders) || Number(row.grossOrders) || 1;
+      const qualityScore = Number(row.finalDeliveryQualityScore);
+      if (Number.isFinite(qualityScore)) {
+        value.qualityScoreTotal += qualityScore * qualityWeight;
+        value.qualityScoreWeight += qualityWeight;
+      }
+      if (qualityWeight > value.qualitySegmentWeight && ['A', 'B', 'C', 'D', 'E'].includes(row.segment)) {
+        value.qualitySegment = row.segment;
+        value.qualitySegmentWeight = qualityWeight;
+      }
     }
     const primaryIsDistance = 'recordDate' in first;
     const supportingDistance = primaryIsDistance ? [] : distanceRowsTyped.filter((row) =>
@@ -130,6 +153,9 @@ export function mergeThreePlPerformanceRecords(
     const driver = drivers.find((item) => item.id === value.driverId);
     if (!driver) continue;
     const importId = [...value.importIds][0] || null;
+    const threePlScore = value.qualityScoreWeight > 0
+      ? value.qualityScoreTotal / value.qualityScoreWeight
+      : null;
     const candidate: DriverPerformanceRecord = {
       id: `3pl-${value.driverId}-${value.periodStart}-${value.periodEnd}`,
       driverId: value.driverId,
@@ -147,6 +173,8 @@ export function mergeThreePlPerformanceRecords(
       improvementInstructions: '',
       deliveryRate,
       acceptanceRate: value.acceptanceRate,
+      threePlScore,
+      threePlSegment: value.qualitySegment,
       source: '3pl',
       importId,
       createdById: 'system',
@@ -158,8 +186,8 @@ export function mergeThreePlPerformanceRecords(
       revision: 0,
     };
     const parsed = parsePerformanceInput(candidate);
-    if (!parsed.ok) {
-      diagnostics.push(`${candidate.id}: ${parsed.error}`);
+    if (!parsed.ok || (threePlScore !== null && (threePlScore < 0 || threePlScore > 100))) {
+      diagnostics.push(`${candidate.id}: ${!parsed.ok ? parsed.error : 'قيمة تقييم الجودة في CSV يجب أن تكون بين 0 و100'}`);
       continue;
     }
     synthetic.push({ ...candidate, ...parsed.value });

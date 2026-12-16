@@ -198,7 +198,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
     : value.toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US', { maximumFractionDigits: decimals });
   const formatRate = (value: number | null | undefined) => value == null ? '—' : `${format(value)}%`;
   const missingWeightedRates = (summary: DriverPerformanceSummary) =>
-    !!config && summary.records.length > 0 &&
+    !!config && summary.records.length > 0 && !summary.records.some((record) => record.source === '3pl') &&
     PERFORMANCE_RATE_METRICS.some((metric) => config.weights[metric] > 0 && summary.rates[metric] === null);
   const incompleteRates = report.summaries.filter((summary) => !summary.boundaryRecords.length && missingWeightedRates(summary));
   const selectedDays = report.error ? 0 : performancePeriodDays(periodStart, periodEnd);
@@ -516,10 +516,11 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           </button>}
         </div>
         {report.error ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{report.error}</p> : <>
-          {!config && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
+          {!config && report.summaries.some((summary) => summary.records.some((record) => record.source !== '3pl')) && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
             {tx('لن يظهر التقييم أو ترتيب الأولوية حتى يحدد المدير الأوزان والمستهدفات.', 'Scores and priorities remain unavailable until a manager configures weights and targets.')}
           </div>}
-          {config && PERFORMANCE_RATE_METRICS.some((metric) => config.weights[metric] === 0) &&
+          {config && report.summaries.some((summary) => summary.records.some((record) => record.source !== '3pl')) &&
+            PERFORMANCE_RATE_METRICS.some((metric) => config.weights[metric] === 0) &&
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
               {tx('نسبة التوصيل أو استلام الطلب ذات الوزن الصفري لا تدخل في التقييم. عدّل المعايير لإعطائهما أوزاناً مناسبة.',
                 'Delivery or acceptance rates with zero weight do not affect scoring. Update the settings to assign suitable weights.')}

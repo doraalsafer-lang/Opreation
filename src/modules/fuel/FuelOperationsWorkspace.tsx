@@ -33,7 +33,7 @@ import {
   fetchCollectionStrict,
   subscribeToCollectionStrict,
 } from '../../services/dataService';
-import type { Driver, FuelRecord, Vehicle } from '../../types';
+import type { Driver, FuelChip, FuelRecord, Vehicle } from '../../types';
 import { exportToEnterpriseExcel } from '../../utils/excelExport';
 import { exportToOfficialPDF } from '../../utils/exportUtils';
 import {
@@ -217,6 +217,7 @@ export const FuelOperationsWorkspace: React.FC = () => {
   const [dragActive, setDragActive] = useState(false);
   const [fileName, setFileName] = useState('');
   const [previewRows, setPreviewRows] = useState<AldreesPreviewRow[]>([]);
+  const [fuelChips, setFuelChips] = useState<FuelChip[]>([]);
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
   const [previewWarnings, setPreviewWarnings] = useState<string[]>([]);
   const [previewMetadata, setPreviewMetadata] = useState<AldreesFuelReportMetadata>({});
@@ -233,14 +234,16 @@ export const FuelOperationsWorkspace: React.FC = () => {
     setLoading(true);
     setLoadError('');
     try {
-      const [nextRecords, nextDrivers, nextVehicles] = await Promise.all([
+      const [nextRecords, nextDrivers, nextVehicles, nextChips] = await Promise.all([
         fetchCollectionStrict<FuelRecord>('fuel_records'),
         fetchCollectionStrict<Driver>('drivers'),
         fetchCollectionStrict<Vehicle>('vehicles'),
+        fetchCollectionStrict<FuelChip>('fuel_chips'),
       ]);
       setRecords(nextRecords);
       setDrivers(nextDrivers);
       setVehicles(nextVehicles);
+      setFuelChips(nextChips);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : tx('تعذر تحميل بيانات الوقود.', 'Could not load fuel data.'));
     } finally {
@@ -253,10 +256,12 @@ export const FuelOperationsWorkspace: React.FC = () => {
     void Promise.all([
       fetchCollectionStrict<Driver>('drivers'),
       fetchCollectionStrict<Vehicle>('vehicles'),
-    ]).then(([nextDrivers, nextVehicles]) => {
+      fetchCollectionStrict<FuelChip>('fuel_chips'),
+    ]).then(([nextDrivers, nextVehicles, nextChips]) => {
       if (!active) return;
       setDrivers(nextDrivers);
       setVehicles(nextVehicles);
+      setFuelChips(nextChips);
     }).catch((error) => {
       if (active) setLoadError(error instanceof Error ? error.message : 'Could not load fuel references.');
     });
@@ -433,9 +438,9 @@ export const FuelOperationsWorkspace: React.FC = () => {
       if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
         throw new Error(tx('اختر ملف Aldrees بصيغة XLSX أو XLS أو CSV.', 'Choose an Aldrees XLSX, XLS, or CSV file.'));
       }
-      const parsed = await parseAldreesFuelReport(file, { fileName: file.name, drivers, vehicles });
+      const parsed = await parseAldreesFuelReport(file, { fileName: file.name, drivers, vehicles, chips: fuelChips });
       if (sequence !== importSequence.current) return;
-      const matchResult = matchAldreesRows(parsed.rows, { drivers, vehicles });
+      const matchResult = matchAldreesRows(parsed.rows, { drivers, vehicles, chips: fuelChips });
       const rows = normalizePreviewRows(unwrapMatchedRows(matchResult));
       setPreviewRows(rows);
       setPreviewErrors(parsed.errors);
@@ -445,7 +450,9 @@ export const FuelOperationsWorkspace: React.FC = () => {
       setImportPeriodType(parsed.periodType);
       setImportPeriodStart(parsed.periodStart);
       setImportPeriodEnd(parsed.periodEnd);
-      const valid = rows.filter((row) => row.driverId && row.vehicleId && row.date && row.totalCost > 0 && !row.errors?.length);
+      const valid = rows.filter((row) => row.driverId && row.vehicleId &&
+        drivers.some((driver) => driver.id === row.driverId && driver.fullName === row.driverName) &&
+        row.date && row.totalCost > 0 && !row.errors?.length);
       setConfirmedRows(new Set(valid.map((row) => row.rowKey)));
     } catch (error) {
       if (sequence === importSequence.current) {
@@ -483,7 +490,7 @@ export const FuelOperationsWorkspace: React.FC = () => {
             importBatchId: batchId,
             importFileName: fileName,
             driverId: row.driverId || '',
-            driverName: row.driverName || drivers.find((driver) => driver.id === row.driverId)?.fullName || '',
+            driverName: drivers.find((driver) => driver.id === row.driverId)?.fullName || '',
             vehicleId: row.vehicleId || '',
             vehiclePlate: normalizeSaudiPlate(row.vehiclePlate || vehicles.find((vehicle) => vehicle.id === row.vehicleId)?.plateNumber || ''),
             shiftType: '',

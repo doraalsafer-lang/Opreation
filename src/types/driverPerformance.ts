@@ -39,6 +39,8 @@ export interface DriverPerformanceRecord extends DriverPerformanceInput {
   platformName?: string | null;
   contractNumber?: string | null;
   source: 'manual' | 'csv' | '3pl';
+  threePlScore?: number | null;
+  threePlSegment?: 'A' | 'B' | 'C' | 'D' | 'E' | null;
   importId: string | null;
   createdById: string;
   createdByName: string;
@@ -202,6 +204,7 @@ export interface DriverPerformanceSummary {
   ordersPerHour: number | null;
   kmPerOrder: number | null;
   score: number | null;
+  qualitySegment?: 'A' | 'B' | 'C' | 'D' | 'E' | null;
   priority: number | null;
   missingDriver: boolean;
 }

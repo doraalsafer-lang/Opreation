@@ -58,6 +58,7 @@ export const ThreePlDriverCards: React.FC<Props> = ({
           <div className="flex flex-wrap gap-2 text-xs font-bold text-emerald-900">
             <span data-metric="priority" className="rounded-lg bg-emerald-100 px-3 py-1.5">{tx('الأولوية', 'Priority')}: {format(summary.priority, 0)}</span>
             <span data-metric="score" className="rounded-lg bg-emerald-100 px-3 py-1.5">{tx('التقييم', 'Score')}: {summary.score === null ? '—' : `${format(summary.score)}%`}</span>
+            <span className="rounded-lg bg-violet-100 px-3 py-1.5 text-violet-900">{tx('التصنيف', 'Segment')}: {summary.qualitySegment || '—'}</span>
           </div>
           {summary.boundaryRecords.length > 0 && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
             {tx('توجد فترة 3PL تتجاوز حدود الفلتر؛ وسّع الفترة لإكمال التقرير.', 'A 3PL period crosses the filter boundary; expand the range to complete the report.')}

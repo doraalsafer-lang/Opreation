@@ -49,6 +49,7 @@ export interface AldreesFuelRow {
 export interface AldreesFuelParseOptions {
   drivers?: Driver[];
   vehicles?: Vehicle[];
+  chips?: FuelChip[];
   periodStart?: string;
   periodEnd?: string;
   fileName?: string;
@@ -173,19 +174,32 @@ function normalizeIdentity(value: unknown): string {
 }
 
 function normalizeDriverName(value: unknown): string {
-  return normalizeText(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return normalizeText(value).toLowerCase()
+    .replace(/[\u064b-\u065f\u0670]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 function matchDriver(reference: string, name: string, drivers: Driver[], vehicle?: Vehicle | null): Driver | null {
   const referenceKey = normalizeIdentity(reference);
   const nameKey = normalizeDriverName(name);
-  const direct = drivers.find((driver) =>
-    (referenceKey && [driver.id, driver.riderId, driver.rentedAccountCode, driver.iqamaNumber, driver.phone]
-      .some((value) => normalizeIdentity(value) === referenceKey)) ||
-    (nameKey && (normalizeDriverName(driver.fullName) === nameKey ||
-      normalizeDriverName(driver.fullName).includes(nameKey) || nameKey.includes(normalizeDriverName(driver.fullName))))
-  );
-  if (direct) return direct;
+  const referenceMatches = drivers.filter((driver) =>
+    referenceKey && [driver.id, driver.riderId, driver.rentedAccountCode, driver.iqamaNumber, driver.phone]
+      .some((value) => normalizeIdentity(value) === referenceKey));
+  if (referenceMatches.length === 1) return referenceMatches[0];
+  if (referenceMatches.length > 1) return null;
+  const exactNameMatches = drivers.filter((driver) => nameKey && normalizeDriverName(driver.fullName) === nameKey);
+  if (exactNameMatches.length === 1) return exactNameMatches[0];
+  if (exactNameMatches.length > 1) return null;
+  const compactNames = drivers.filter((driver) => {
+    const driverName = normalizeDriverName(driver.fullName);
+    return !!nameKey && nameKey.length >= 5 && driverName.length >= 5 &&
+      (driverName.startsWith(nameKey) || driverName.endsWith(nameKey) ||
+       nameKey.startsWith(driverName) || nameKey.endsWith(driverName));
+  });
+  if (compactNames.length === 1) return compactNames[0];
+  if (compactNames.length > 1) return null;
   const assignedId = vehicle?.currentDriverId || vehicle?.assignedDriverId || vehicle?.dayDriverId || vehicle?.nightDriverId;
   return assignedId ? drivers.find((driver) => driver.id === assignedId) || null : null;
 }
@@ -464,8 +478,8 @@ export function matchAldreesRows(
       ...row,
       vehicleId: vehicle?.id || row.vehicleId,
       vehiclePlate: vehicle?.plateNumber || row.vehiclePlate,
-      driverId: driver?.id || row.driverId,
-      driverName: driver?.fullName || row.driverName,
+      driverId: driver?.id || '',
+      driverName: driver?.fullName || '',
     };
   });
 }
@@ -559,7 +573,7 @@ export async function parseAldreesFuelReport(
     };
     return row;
   }).filter((row): row is AldreesFuelRow => Boolean(row));
-  const matched = matchAldreesRows(rows, { drivers: options.drivers, vehicles: options.vehicles });
+  const matched = matchAldreesRows(rows, { drivers: options.drivers, vehicles: options.vehicles, chips: options.chips });
   for (const row of matched) {
     if (!row.date) warnings.push(`الصف ${row.sourceRow}: تعذر قراءة تاريخ الحركة.`);
     if (!row.vehiclePlate) warnings.push(`الصف ${row.sourceRow}: رقم المركبة مفقود.`);
