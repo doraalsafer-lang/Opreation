@@ -325,6 +325,7 @@ export interface MaintenanceRecord {
   approvedByName?: string;
   approvedByRole?: string;
   fraudVerificationCode?: string;
+  accidentId?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -521,7 +522,7 @@ export type DocumentType =
   | 'official_letter'
   | 'performance_report'
   | 'other';
-export type DocumentOwnerType = 'driver' | 'vehicle' | 'company' | 'financial' | 'contract' | 'settlement' | 'payroll' | 'advance' | 'leave' | 'performance_report';
+export type DocumentOwnerType = 'driver' | 'vehicle' | 'company' | 'financial' | 'contract' | 'settlement' | 'payroll' | 'advance' | 'leave' | 'performance_report' | 'accident';
 
 export interface DocumentRecord {
   id: string;
@@ -549,23 +550,71 @@ export interface DocumentRecord {
 }
 
 export type AccidentSeverity = 'minor' | 'moderate' | 'severe' | 'total_loss';
-export type ClaimStatus = 'pending' | 'in_review' | 'approved' | 'rejected' | 'closed';
+export type ClaimStatus = 'not_required' | 'pending' | 'submitted' | 'compensated' | 'rejected' | 'in_review' | 'approved' | 'closed';
+export type AccidentWorkflowStage = 'reported' | 'estimated' | 'estimation_sent' | 'in_maintenance' | 'approved';
+export type AccidentSparePartsType = 'original' | 'commercial' | 'used' | 'other' | 'أصلي' | 'تجاري' | 'تشليح' | 'أخرى';
+export type AccidentPayrollDeductionMode = 'single_deduction' | 'installments';
 
 export interface AccidentRecord {
   id: string;
+  accidentNumber?: string;
+  workflowStage: AccidentWorkflowStage;
   driverId: string;
+  driverName?: string;
+  driverIqama?: string;
   vehicleId: string;
+  vehiclePlate?: string;
   date: string;
-  time: string;
-  location: string;
+  time?: string;
+  attendedAt?: string;
+  location?: string;
   severity: AccidentSeverity;
-  description: string;
+  description?: string;
   thirdPartyDetails?: string;
   estimatedCost: number;
+  najmReportNumber?: string;
+  downtimeStartDate?: string;
+  downtimeEndDate?: string;
+  downtimeDays: number;
+  liabilityPercentage: number;
+  insuranceClaimRequired: number | boolean;
+  insuranceCompany?: string;
+  insuranceClaimNumber?: string;
   insuranceClaimStatus: ClaimStatus;
+  insuranceCompensatedAmount: number;
+  insuranceCompensatedDate?: string;
+  estimationDate?: string;
+  estimationAmount: number;
+  estimationSent: number | boolean;
+  estimationSentAt?: string;
+  maintenanceDate?: string;
+  workshopName?: string;
+  sparePartsDescription?: string;
+  sparePartsCost: number;
+  sparePartsType?: AccidentSparePartsType;
+  maintenanceLaborCost: number;
+  totalRepairCost: number;
+  linkedMaintenanceRecordId?: string;
+  driverLiabilityAmount: number;
+  payrollDeductionPosted: number | boolean;
+  payrollDeductionMode?: AccidentPayrollDeductionMode;
+  payrollInstallmentsCount: number;
+  linkedAdvanceOrDeductionId?: string;
+  najmDocUrl?: string;
+  accidentPhotoUrls?: string | string[];
+  estimationDocUrl?: string;
+  partsInvoiceDocUrl?: string;
+  workshopInvoiceDocUrl?: string;
+  afterRepairPhotoUrls?: string | string[];
   actionsTaken?: string;
+  notes?: string;
   photoUrls?: string;
+  operationsApproved: number | boolean;
+  operationsApprovedById?: string;
+  operationsApprovedByName?: string;
+  operationsApprovedAt?: string;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 export type ViolationStatus = 'unpaid' | 'paid' | 'under_appeal' | 'disputed';

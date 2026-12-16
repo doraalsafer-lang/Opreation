@@ -21,6 +21,7 @@ import {
   DriverPerformanceError, ensureDriverPerformanceSchema, ensureRecycleBinSchema, restoreDriverPerformanceTrash,
   saveDriverPerformanceConfig, saveDriverPerformanceReport, updateDriverPerformanceRecord,
 } from '../_shared/driverPerformance';
+import { ensureAccidentWorkflowSchema, postAccidentLiability, saveAccidentWorkflow } from '../_shared/accidentWorkflow';
 import { normalizeIdentityNumber } from '../../src/utils/identityNumber';
 import { rentalRentBalance, toHalalas } from '../../src/utils/freelancerAccounting';
 
@@ -186,6 +187,19 @@ async function validatePayrollSourceColumns(db: D1Database, table: string): Prom
 }
 
 async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnly = false): Promise<void> {
+  if (table === 'accidents') {
+    await ensureAccidentWorkflowSchema(db);
+    return;
+  }
+  if (table === 'maintenance_records') {
+    const columns = await getTableColumns(db, table);
+    if (columns.size && !columns.has('accidentId')) {
+      try { await db.prepare('ALTER TABLE maintenance_records ADD COLUMN "accidentId" TEXT').run(); }
+      catch (error) {
+        if (!(await getTableColumns(db, table)).has('accidentId')) throw error;
+      }
+    }
+  }
   if (table === 'users') {
     await db.prepare(`CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -1812,6 +1826,15 @@ export async function onRequestPost(context: any): Promise<Response> {
     }
 
     const body = await readJsonBody(context.request);
+    const accidentAction = subPath.match(/^accidents\/([^/]+)\/post-liability$/);
+    if (accidentAction) {
+      const result = await postAccidentLiability(db, authUser, decodeURIComponent(accidentAction[1]), body);
+      return jsonResponse({ success: true, ...result });
+    }
+    if (realTable === 'accidents') {
+      const accident = await saveAccidentWorkflow(db, authUser, body);
+      return jsonResponse({ success: true, id: accident.id, data: accident }, 201);
+    }
     if (realTable === 'recycle_bin' && authUser.role !== 'admin' &&
         ['driver_performance_records', 'driver_performance_reports'].includes(String(body.originalCollection))) {
       return jsonResponse({ error: 'استخدم عمليات لوحة الأداء المعتمدة لنقل السجل إلى المحذوفات' }, 403);
@@ -2196,6 +2219,11 @@ export async function onRequestPut(context: any): Promise<Response> {
     if (realTable === 'violations' || realTable === 'cash_settlements') await ensurePayrollGuardSchema(db, 'source');
 
     const body = await readJsonBody(context.request);
+    if (realTable === 'accidents') {
+      if (!recordId) return jsonResponse({ error: 'معرف الحادث مفقود' }, 400);
+      const accident = await saveAccidentWorkflow(db, authUser, body, decodeURIComponent(recordId));
+      return jsonResponse({ success: true, id: accident.id, data: accident });
+    }
     if (realTable === 'recycle_bin' && authUser.role !== 'admin') {
       return jsonResponse({ error: 'تعديل سلة المحذوفات متاح لمدير النظام فقط' }, 403);
     }
