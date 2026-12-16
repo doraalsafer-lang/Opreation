@@ -85,7 +85,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [initialMonth] = useState(currentPerformanceMonth);
   const [periodStart, setPeriodStart] = useState(initialMonth.start);
   const [periodEnd, setPeriodEnd] = useState(initialMonth.end);
-  const [preset, setPreset] = useState<'month' | 'previous' | 'all' | 'custom'>('month');
+  const [preset, setPreset] = useState<'month' | 'previous' | 'all' | 'custom'>('all');
   const performanceSequence = useRef(0);
   const operationsSequence = useRef(0);
 

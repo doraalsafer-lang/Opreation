@@ -245,9 +245,8 @@ test('real dashboard links saved performance and operations across roles, langua
 
     scenario = 'no-config';
     await navigate();
-    await waitFor(`${hasText('All periods')} && ${hasText('Vehicles in operation')}`, 'operations overview');
-    await click('All periods');
-    await waitFor(`${hasText('Amina Fiction')} && ${metric(0)}.includes('430')`, 'all saved performance periods');
+    await waitFor(`${hasText('All periods')} && ${hasText('Vehicles in operation')} &&
+      ${hasText('Amina Fiction')} && ${metric(0)}.includes('430')`, 'saved performance visible on dashboard');
     assert.match(await evaluate<string>(metric(0)), /430/);
     assert.match(await evaluate<string>(metric(1)), /3/);
     assert.match(await evaluate<string>(metric(2)), /80/);
