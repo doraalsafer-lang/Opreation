@@ -149,9 +149,9 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
     fetchCollectionStrict<DriverPerformanceConfig>('driver_performance_settings'),
     fetchCollectionStrict<PerformancePlatform>('delivery_platforms', { rawValues: true }),
     fetchCollectionStrict<PerformanceContract>('platform_contracts', { rawValues: true }),
-    fetchCollectionStrict<RiderPerformance3plRecord>('rider_performance_reports_3pl', { rawValues: true }),
-    fetchCollectionStrict<DeliveryQuality3plRecord>('delivery_quality_reports_3pl', { rawValues: true }),
-    fetchCollectionStrict<RiderDistance3plRecord>('rider_distance_reports_3pl', { rawValues: true }),
+    fetchCollectionStrict<RiderPerformance3plRecord>('rider_performance_reports_3pl', { rawValues: true }).catch(() => []),
+    fetchCollectionStrict<DeliveryQuality3plRecord>('delivery_quality_reports_3pl', { rawValues: true }).catch(() => []),
+    fetchCollectionStrict<RiderDistance3plRecord>('rider_distance_reports_3pl', { rawValues: true }).catch(() => []),
   ]);
   const parsedConfig = configs.length === 1 ? parsePerformanceConfig(configs[0], true) : null;
   if (configs.length > 1 || (configs.length === 1 && (!configs[0] || configs[0].id !== 'global' ||
@@ -166,7 +166,7 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
   }
   const normalizedRecords = records.map((record) => {
     const parsed = parsePerformanceInput(record);
-    if (!parsed.ok) throw new Error('يوجد سجل أداء غير صالح في قاعدة البيانات؛ يلزم مراجعته');
+    if (!parsed.ok) throw new Error(`يوجد سجل أداء غير صالح في قاعدة البيانات${record.id ? ` (${record.id})` : ''}: ${parsed.error}`);
     return { ...record, ...parsed.value };
   });
   const linkedRecords = mergeThreePlPerformanceRecords(

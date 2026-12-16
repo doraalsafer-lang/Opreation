@@ -59,6 +59,18 @@ test('period validation and overlap detection preserve explicit zero and prevent
   assert.equal(parsePerformanceInput({ ...input, acceptanceRate: 100.01 }).ok, false);
   assert.equal(parsePerformanceInput({ ...input, improvementInstructions: 'x'.repeat(2001) }).ok, false);
   assert.equal(parsePerformanceInput({ ...input, deliveryRate: 0, acceptanceRate: null }).ok, true);
+  const storedStrings = {
+    ...input,
+    workingHours: '240',
+    orders: '300',
+    delayMinutes: '60',
+    distanceKm: '3000',
+    violations: '2',
+    deliveryRate: '88.5',
+    acceptanceRate: '95',
+  };
+  assert.equal(parsePerformanceInput(storedStrings).ok, true);
+  assert.equal(parsePerformanceInput({ ...storedStrings, orders: '300.5' }).ok, false);
   assert.equal(performancePercentageFromText('٨٥٫٥٪'), 85.5);
   assert.deepEqual(findInputPerformanceOverlaps([
     input,

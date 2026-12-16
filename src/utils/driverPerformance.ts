@@ -42,6 +42,17 @@ function nonnegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1_000_000_000;
 }
 
+function storedNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const normalized = normalizeIdentityNumber(value)
+    .replace(/[\u066b\u002e]/g, '.')
+    .replace(/,/g, '');
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(normalized)) return null;
+  const number = Number(normalized);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function performanceNumberFromText(value: string): number | null {
   const normalized = normalizeIdentityNumber(value).replace(/٫/g, '.').replace(',', '.');
   if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(normalized)) return null;
@@ -71,32 +82,40 @@ export function parsePerformanceInput(value: unknown): Validation<DriverPerforma
     return { ok: false, error: 'أدخل فترة صحيحة من وإلى بالتنسيق YYYY-MM-DD' };
   }
   const days = performancePeriodDays(value.periodStart, value.periodEnd);
-  if (!nonnegativeNumber(value.workingHours) || value.workingHours > days * 24) {
+  const workingHours = storedNumber(value.workingHours);
+  const orders = storedNumber(value.orders);
+  const delayMinutes = storedNumber(value.delayMinutes);
+  const distanceKm = storedNumber(value.distanceKm);
+  const violations = storedNumber(value.violations);
+  if (workingHours === null || workingHours < 0 || workingHours > 1_000_000_000 || workingHours > days * 24) {
     return { ok: false, error: 'ساعات العمل غير صالحة أو تتجاوز ساعات الفترة' };
   }
-  if (!nonnegativeNumber(value.orders) || !Number.isSafeInteger(value.orders)) {
+  if (orders === null || !Number.isSafeInteger(orders) || orders < 0) {
     return { ok: false, error: 'عدد الطلبات يجب أن يكون عدداً صحيحاً غير سالب' };
   }
-  if (!nonnegativeNumber(value.delayMinutes) || !Number.isSafeInteger(value.delayMinutes) || value.delayMinutes > days * 1440) {
+  if (delayMinutes === null || !Number.isSafeInteger(delayMinutes) || delayMinutes < 0 || delayMinutes > days * 1440) {
     return { ok: false, error: 'دقائق التأخير يجب أن تكون عدداً صحيحاً ضمن مدة الفترة' };
   }
-  if (!nonnegativeNumber(value.distanceKm)) {
+  if (distanceKm === null || distanceKm < 0) {
     return { ok: false, error: 'المسافة يجب أن تكون رقماً غير سالب' };
   }
-  if (!nonnegativeNumber(value.violations) || !Number.isSafeInteger(value.violations)) {
+  if (violations === null || !Number.isSafeInteger(violations) || violations < 0) {
     return { ok: false, error: 'عدد المخالفات يجب أن يكون عدداً صحيحاً غير سالب' };
   }
-  if (typeof value.notes !== 'string' || value.notes.length > 2000) {
+  const notes = value.notes == null ? '' : value.notes;
+  if (typeof notes !== 'string' || notes.length > 2000) {
     return { ok: false, error: 'الملاحظات غير صالحة أو تتجاوز 2000 حرف' };
   }
-  const improvementInstructions = value.improvementInstructions === undefined ? '' : value.improvementInstructions;
+  const improvementInstructions = value.improvementInstructions == null ? '' : value.improvementInstructions;
   if (typeof improvementInstructions !== 'string' || improvementInstructions.length > 2000) {
     return { ok: false, error: 'تعليمات تحسين الأداء غير صالحة أو تتجاوز 2000 حرف' };
   }
-  const deliveryRate = value.deliveryRate === undefined ? null : value.deliveryRate;
-  const acceptanceRate = value.acceptanceRate === undefined ? null : value.acceptanceRate;
-  if ((deliveryRate !== null && (!nonnegativeNumber(deliveryRate) || deliveryRate > 100)) ||
-      (acceptanceRate !== null && (!nonnegativeNumber(acceptanceRate) || acceptanceRate > 100))) {
+  const deliveryRate = value.deliveryRate == null || value.deliveryRate === '' ? null : storedNumber(value.deliveryRate);
+  const acceptanceRate = value.acceptanceRate == null || value.acceptanceRate === '' ? null : storedNumber(value.acceptanceRate);
+  if ((deliveryRate !== null && (deliveryRate < 0 || deliveryRate > 100)) ||
+      (acceptanceRate !== null && (acceptanceRate < 0 || acceptanceRate > 100)) ||
+      (value.deliveryRate != null && value.deliveryRate !== '' && deliveryRate === null) ||
+      (value.acceptanceRate != null && value.acceptanceRate !== '' && acceptanceRate === null)) {
     return { ok: false, error: 'نسبتا التوصيل واستلام الطلب يجب أن تكونا بين 0 و100٪ أو فارغتين' };
   }
   return {
@@ -107,12 +126,12 @@ export function parsePerformanceInput(value: unknown): Validation<DriverPerforma
       contractId: contractId === null ? null : contractId.trim(),
       periodStart: value.periodStart,
       periodEnd: value.periodEnd,
-      workingHours: value.workingHours,
-      orders: value.orders,
-      delayMinutes: value.delayMinutes,
-      distanceKm: value.distanceKm,
-      violations: value.violations,
-      notes: value.notes.trim(),
+      workingHours,
+      orders,
+      delayMinutes,
+      distanceKm,
+      violations,
+      notes: notes.trim(),
       improvementInstructions: improvementInstructions.trim(),
       deliveryRate,
       acceptanceRate,
