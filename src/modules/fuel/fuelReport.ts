@@ -66,3 +66,18 @@ export function summarizeFuelRecords(records: FuelRecord[]): { totalCost: number
     { totalCost: 0, totalLiters: 0 },
   );
 }
+
+export function fuelRecordsForDriverPeriod(records: FuelRecord[], driverId: string, from: string, to: string) {
+  const included: FuelRecord[] = [];
+  let boundaryCount = 0;
+  for (const record of records) {
+    if (record.driverId !== driverId) continue;
+    const start = (record.periodStart || record.date || '').slice(0, 10);
+    const end = (record.periodEnd || record.date || '').slice(0, 10);
+    if (!from || !to || from > to || !/^\d{4}-\d{2}-\d{2}$/.test(start) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(end) || start > end || end < from || start > to) continue;
+    if (start < from || end > to) boundaryCount++;
+    else included.push(record);
+  }
+  return { records: included, boundaryCount, ...summarizeFuelRecords(included) };
+}

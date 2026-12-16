@@ -1941,6 +1941,36 @@ export async function onRequestPost(context: any): Promise<Response> {
         'rejectedById', 'rejectedByName', 'rejectedAt', 'rejectionReason',
       ].forEach((field) => delete body[field]);
     }
+    if (['rider_performance_reports_3pl', 'delivery_quality_reports_3pl', 'rider_distance_reports_3pl'].includes(realTable)) {
+      if (typeof body.riderId !== 'string' || !body.riderId.trim()) {
+        return jsonResponse({ error: 'معرّف Rider Id مطلوب لحفظ تقرير 3PL' }, 400);
+      }
+      body.riderId = body.riderId.trim();
+      body.contractName = typeof body.contractName === 'string' ? body.contractName.trim() : '';
+      if (body.driverId) {
+        if (typeof body.driverId !== 'string') return jsonResponse({ error: 'معرّف المندوب غير صالح' }, 400);
+        const driver = await db.prepare('SELECT fullName FROM drivers WHERE id = ?').bind(body.driverId).first<{ fullName: string }>();
+        if (!driver) return jsonResponse({ error: 'المندوب المرتبط غير موجود' }, 400);
+        body.driverName = driver.fullName;
+      }
+      if (realTable === 'rider_distance_reports_3pl') {
+        if (typeof body.recordDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.recordDate)) {
+          return jsonResponse({ error: 'تاريخ سجل المسافة غير صالح' }, 400);
+        }
+        body.periodType = ['daily', 'weekly', 'monthly', 'custom'].includes(String(body.periodType))
+          ? body.periodType : 'daily';
+        body.periodStart = typeof body.periodStart === 'string' && body.periodStart ? body.periodStart : body.recordDate;
+        body.periodEnd = typeof body.periodEnd === 'string' && body.periodEnd ? body.periodEnd : body.recordDate;
+      } else {
+        if (typeof body.periodStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.periodStart) ||
+            typeof body.periodEnd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.periodEnd) ||
+            body.periodStart > body.periodEnd) {
+          return jsonResponse({ error: 'فترة التقرير غير صالحة؛ أدخل من تاريخ وإلى تاريخ' }, 400);
+        }
+        body.periodType = ['daily', 'weekly', 'monthly', 'custom'].includes(String(body.periodType))
+          ? body.periodType : (body.periodStart === body.periodEnd ? 'daily' : 'custom');
+      }
+    }
     const now =  new Date().toISOString();
     const rawId = body.id;
     const id = typeof rawId === 'string' && rawId.trim()
@@ -2064,28 +2094,6 @@ export async function onRequestPost(context: any): Promise<Response> {
         return jsonResponse({ error: 'لا يمكن إضافة مخالفة غير مسددة لشهر تم صرف مسيره. تجب المعالجة المالية يدوياً.' }, 409);
       }
     } else if (['rider_performance_reports_3pl', 'delivery_quality_reports_3pl', 'rider_distance_reports_3pl'].includes(realTable)) {
-      if (typeof body.riderId !== 'string' || !body.riderId.trim()) {
-        return jsonResponse({ error: 'معرّف Rider Id مطلوب لحفظ تقرير 3PL' }, 400);
-      }
-      body.riderId = body.riderId.trim();
-      body.contractName = typeof body.contractName === 'string' ? body.contractName.trim() : '';
-      if (realTable === 'rider_distance_reports_3pl') {
-        if (typeof body.recordDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.recordDate)) {
-          return jsonResponse({ error: 'تاريخ سجل المسافة غير صالح' }, 400);
-        }
-        body.periodType = ['daily', 'weekly', 'monthly', 'custom'].includes(String(body.periodType))
-          ? body.periodType : 'daily';
-        body.periodStart = typeof body.periodStart === 'string' && body.periodStart ? body.periodStart : body.recordDate;
-        body.periodEnd = typeof body.periodEnd === 'string' && body.periodEnd ? body.periodEnd : body.recordDate;
-      } else {
-        if (typeof body.periodStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.periodStart) ||
-            typeof body.periodEnd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(body.periodEnd) ||
-            body.periodStart > body.periodEnd) {
-          return jsonResponse({ error: 'فترة التقرير غير صالحة؛ أدخل من تاريخ وإلى تاريخ' }, 400);
-        }
-        body.periodType = ['daily', 'weekly', 'monthly', 'custom'].includes(String(body.periodType))
-          ? body.periodType : (body.periodStart === body.periodEnd ? 'daily' : 'custom');
-      }
       const conflictTarget = realTable === 'rider_distance_reports_3pl'
         ? 'riderId, recordDate, contractName'
         : 'riderId, periodStart, periodEnd, contractName';

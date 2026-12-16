@@ -13,6 +13,7 @@ import {
   parseRiderPerformanceCsv,
   parseRiderDistanceCsv,
   matchRiderToDriver,
+  resolveThreePlDriver,
   THREE_PL_OFFICIAL_TEMPLATES,
 } from '../src/utils/driverPerformance3plCsv';
 
@@ -127,6 +128,32 @@ test('Rider IDs match actual drivers and unmatched IDs are reported', async () =
   }, drivers);
   assert.deepEqual(parsed.unmatchedRiderIds, ['R-999']);
   assert.equal(parsed.rows.find((row) => row.riderId === 'R-100')?.driverId, 'd1');
+});
+
+test('all 3PL formats use the database name and never mistake city for a missing rider name', async () => {
+  const driver = { id: 'd1', fullName: 'Database Name', riderId: 'R-100', iqamaNumber: '1' } as Driver;
+  const period = { periodType: 'monthly' as const, periodStart: '2026-11-01', periodEnd: '2026-11-30' };
+  const rider = await parseRiderPerformanceCsv(utf8('Rider Id,City Name,Contract Name,Vehicle Name\nR-100,Riyadh,Contract,Van\n'), period, [driver]);
+  const quality = await parseDeliveryQualityCsv(utf8('Month,Rider Id,City Name,Verification Success Rate\nNovember-26,R-100,Riyadh,95\n'), period, [driver]);
+  const distance = await parseRiderDistanceCsv(utf8('Date,Rider Id,City Name,Total KM\n2026-11-01,R-100,Riyadh,10\n'), period, [driver]);
+  for (const result of [rider, quality, distance]) {
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.rows[0].driverName, 'Database Name');
+    assert.equal(result.rows[0].cityName, 'Riyadh');
+    assert.equal(result.rows[0].driverId, 'd1');
+  }
+  const unmatched = await parseRiderPerformanceCsv(utf8('Rider Id,City Name,Contract Name,Vehicle Name\nR-999,Riyadh,Contract,Van\n'), period, [driver]);
+  assert.equal(unmatched.rows[0].driverName, '');
+  assert.deepEqual(unmatched.unmatchedRiderIds, ['R-999']);
+  const ambiguous = { ...driver, id: 'd2' };
+  assert.equal(matchRiderToDriver('r 100', [driver, ambiguous]), null);
+  assert.deepEqual(resolveThreePlDriver({ riderId: 'R-100', driverName: 'Riyadh' }, [driver]),
+    { riderId: 'R-100', driverId: 'd1', driverName: 'Database Name' });
+  assert.deepEqual(resolveThreePlDriver({ riderId: 'R-100', driverName: 'Riyadh' }, [driver, ambiguous]),
+    { riderId: 'R-100', driverName: 'Riyadh' });
+  assert.equal(resolveThreePlDriver({ riderId: 'R-100', driverId: 'd2', driverName: 'Riyadh' }, [driver, { ...ambiguous, fullName: 'Other' }]).driverName, 'Other');
+  const missingId = await parseRiderPerformanceCsv(utf8('Rider Id,City Name,Contract Name,Vehicle Name\n,Riyadh,Contract,Van\n'), period, [driver]);
+  assert.match(missingId.errors.join(' '), /Rider Id/);
 });
 
 test('the 3 D1 report tables keep separate upsert keys and flexible periods coexist', () => {

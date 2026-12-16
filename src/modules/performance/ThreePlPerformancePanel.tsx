@@ -4,10 +4,13 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { logAuditAction } from '../../services/auditService';
 import { createDocument, deleteDocument, fetchCollectionStrict, updateDocument } from '../../services/dataService';
-import type { Driver } from '../../types';
+import type { Driver, FuelRecord } from '../../types';
+import { fuelRecordsForDriverPeriod } from '../fuel/fuelReport';
 import {
   THREE_PL_OFFICIAL_TEMPLATES,
   detectThreePlReportTypeFromInput,
+  normalizeIdentifier,
+  resolveThreePlDriver,
   parseRiderPerformanceCsv,
   parseDeliveryQualityCsv,
   parseRiderDistanceCsv,
@@ -61,6 +64,8 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   const [riderRecords, setRiderRecords] = useState<RiderStored[]>([]);
   const [qualityRecords, setQualityRecords] = useState<QualityStored[]>([]);
   const [distanceRecords, setDistanceRecords] = useState<DistanceStored[]>([]);
+  const [fuelRecords, setFuelRecords] = useState<FuelRecord[]>([]);
+  const [fuelError, setFuelError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -89,16 +94,23 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   const canDelete = canAccess(['admin', 'general_manager', 'operations_manager', 'supervisor']);
 
   const refresh = async () => {
-    const [driverRows, riderRows, qualityRows, distanceRows] = await Promise.all([
+    const [driverRows, riderRows, qualityRows, distanceRows, fuelRows] = await Promise.all([
       fetchCollectionStrict<Driver>('drivers', { rawValues: true }),
       fetchCollectionStrict<RiderStored>(COLLECTIONS.rider, { rawValues: true }),
       fetchCollectionStrict<QualityStored>(COLLECTIONS.quality, { rawValues: true }),
       fetchCollectionStrict<DistanceStored>(COLLECTIONS.distance, { rawValues: true }),
+      fetchCollectionStrict<FuelRecord>('fuel_records', { rawValues: true }).then(
+        (rows) => ({ rows, error: '' }),
+        (reason: unknown) => ({ rows: [] as FuelRecord[], error: reason instanceof Error ? reason.message : tx('تعذر تحميل بيانات الوقود.', 'Could not load fuel data.') }),
+      ),
     ]);
     setDrivers(driverRows);
-    setRiderRecords(riderRows);
-    setQualityRecords(qualityRows);
-    setDistanceRecords(distanceRows);
+    const resolve = <T extends PreviewRow>(row: T): T => resolveThreePlDriver(row, driverRows);
+    setRiderRecords(riderRows.map(resolve));
+    setQualityRecords(qualityRows.map(resolve));
+    setDistanceRecords(distanceRows.map(resolve));
+    setFuelRecords(fuelRows.rows);
+    setFuelError(fuelRows.error);
   };
 
   useEffect(() => {
@@ -136,6 +148,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     setPreviewEncoding('');
     setPreviewDelimiter('');
     setPreviewUnmatched([]);
+    setLinkSelections({});
   };
 
   const loadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -282,9 +295,18 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       setError(tx('صحح أخطاء الملف أو ارفع قالباً رسمياً قبل الحفظ.', 'Fix file errors or upload an official template before saving.'));
       return;
     }
+    if (preview.some((row) => !row.driverId)) {
+      setError(tx('اربط جميع المعرفات بالمندوبين قبل الحفظ.', 'Link all rider IDs to drivers before saving.'));
+      return;
+    }
+    if (preview.some((row) => !row.periodStart || !row.periodEnd || row.periodStart > row.periodEnd)) {
+      setError(tx('فترة أحد الصفوف غير صالحة؛ صحح الملف قبل الحفظ.', 'A row has an invalid period; correct the file before saving.'));
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
+    let saved = 0;
     try {
       const importId = `3pl-${crypto.randomUUID()}`;
       let collection = '';
@@ -293,15 +315,14 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       else if (tab === 'distance') { collection = COLLECTIONS.distance; reportType = 'distance'; }
       else { collection = COLLECTIONS.rider; reportType = 'rider'; }
       for (const row of preview) {
-        const riderId = row.riderId;
-        const linkedDriverId = linkSelections[riderId] || row.driverId;
+        const linkedDriverId = row.driverId;
         await createDocument(collection, {
           ...row,
           driverId: linkedDriverId || null,
-          periodType,
           importId,
           createdById: currentUser?.id || 'system',
         } as object);
+        saved++;
       }
       const auditAction = reportType === 'quality'
         ? 'IMPORT_3PL_QUALITY'
@@ -316,7 +337,8 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       await refresh();
       window.dispatchEvent(new Event('performance-data-updated'));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : tx('تعذر حفظ بيانات 3PL.', 'Could not save 3PL data.'));
+      const message = reason instanceof Error ? reason.message : tx('تعذر حفظ بيانات 3PL.', 'Could not save 3PL data.');
+      setError(saved ? `${message} ${tx(`حُفظ ${saved} صفاً قبل الخطأ؛ راجع السجلات قبل إعادة المحاولة.`, `${saved} rows were saved before the error; review them before retrying.`)}` : message);
     } finally {
       setBusy(false);
     }
@@ -345,6 +367,14 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   const linkRider = async (riderId: string) => {
     const driverId = linkSelections[riderId];
     if (!driverId) return;
+    const driver = drivers.find((item) => item.id === driverId);
+    const identifier = normalizeIdentifier(riderId);
+    const conflict = drivers.some((item) => item.id !== driverId &&
+      [item.riderId, item.rentedAccountCode, item.iqamaNumber, item.id].some((value) => normalizeIdentifier(value) === identifier));
+    if (!driver || conflict || (driver.riderId && normalizeIdentifier(driver.riderId) !== identifier)) {
+      setError(tx('تعذر الربط: المعرّف مستخدم أو للمندوب معرّف آخر. راجع بيانات المندوبين أولاً.', 'Cannot link: the ID is in use or the driver has another rider ID. Review driver records first.'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -353,7 +383,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
         `${tx('ربط Rider Id', 'Linked Rider Id')} ${riderId} ${tx('بالكابتن', 'to driver')} ${driverId}`);
       setNotice(tx('تم ربط معرّف الراكب بالمندوب.', 'The rider ID was linked to the driver.'));
       setPreviewUnmatched((current) => current.filter((item) => item !== riderId));
-      setPreview((rows) => rows.map((row) => row.riderId === riderId ? { ...row, driverId } : row));
+      setPreview((rows) => rows.map((row) => row.riderId === riderId ? { ...row, driverId, driverName: driver.fullName } : row));
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : tx('تعذر ربط المندوب.', 'Could not link the rider.'));
@@ -369,6 +399,8 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     }
     return [...union];
   }, [preview, previewUnmatched]);
+  const fuelSummary = useMemo(() => fuelRecordsForDriverPeriod(fuelRecords, driverFilter, periodStart, periodEnd),
+    [fuelRecords, driverFilter, periodStart, periodEnd]);
 
   if (!canRead) {
     return <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm font-bold text-rose-800">
@@ -400,7 +432,10 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       </div>
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200">
-        {tabs.map((item) => <button type="button" key={item.id} onClick={() => setTab(item.id)}
+        {tabs.map((item) => <button type="button" key={item.id} onClick={() => {
+          if (item.id !== tab) { readSequence.current++; clearPreview(); setFileName(''); }
+          setTab(item.id);
+        }}
           className={`border-b-2 px-3 py-2 text-sm font-bold ${tab === item.id ? 'border-emerald-700 text-emerald-700' : 'border-transparent text-slate-500'}`}>
           {item.label}
         </button>)}
@@ -449,6 +484,16 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
           <div className="text-xs font-bold text-slate-500">{label}</div>
           <div className="mt-1 text-xl font-black text-slate-900">{value}</div>
         </div>)}
+      </div>}
+      {!loading && tab === 'overview' && driverFilter !== 'all' && <div className="rounded-xl border border-slate-200 p-3 text-sm">
+        <h4 className="font-bold">{tx('وقود المندوب خلال فترة اللوحة', 'Driver fuel during dashboard period')}</h4>
+        <p className="mt-1 text-xs text-slate-600">{tx('مرتبط بالمندوب فقط، ولا يُنسب لمدينة أو عقد التقرير. يشمل السجلات المعلقة والمعتمدة.', 'Linked by driver only, not attributed to the report city or contract. Includes pending and approved records.')}</p>
+        {fuelError ? <p role="alert" className="mt-2 text-rose-700">{fuelError}</p>
+          : !periodStart || !periodEnd || periodStart > periodEnd ? <p role="alert" className="mt-2 text-rose-700">{tx('حدد فترة لوحة صحيحة لعرض الوقود.', 'Select a valid dashboard period to view fuel.')}</p>
+            : <>
+              <p className="mt-2">{tx('السجلات', 'Records')}: {fuelSummary.records.length} • {tx('اللترات', 'Liters')}: {fuelSummary.totalLiters.toLocaleString()} • {tx('التكلفة', 'Cost')}: {fuelSummary.totalCost.toLocaleString()} SAR</p>
+              {fuelSummary.boundaryCount > 0 && <p role="status" className="mt-2 text-amber-700">{tx(`استُبعد ${fuelSummary.boundaryCount} سجل وقود تتجاوز فترته حدود التقرير.`, `${fuelSummary.boundaryCount} fuel records crossing the report boundaries were excluded.`)}</p>}
+            </>}
       </div>}
 
       {!loading && tab !== 'overview' && <>
@@ -499,7 +544,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
             {previewHeaders.length > 0 && <span>{previewHeaders.length} {tx('عموداً', 'columns')}</span>}
           </div>
           {unmatched.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-bold">{tx('معرّفات غير مرتبطة؛ اربطها بالمندوب قبل الحفظ أو بعده.', 'Unlinked rider IDs; link them to a driver before or after saving.')}</p>
+            <p className="font-bold">{tx('معرّفات غير مرتبطة أو مكررة؛ اربطها بالمندوب قبل الحفظ.', 'Unlinked or ambiguous rider IDs; link them to a driver before saving.')}</p>
             <div className="mt-2 space-y-2">
               {unmatched.map((riderId) => <div key={riderId} className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs">{riderId}</span>
@@ -529,7 +574,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
                     : raw.totalKm) as React.ReactNode;
                 return <tr key={`${row.riderId}-${index}`} className="border-t border-slate-100">
                   <td className="p-2 font-mono">{row.riderId}</td>
-                  <td className="p-2">{row.driverName || drivers.find((driver) => driver.id === row.driverId)?.fullName || '—'}</td>
+                  <td className="p-2">{row.driverId ? row.driverName : tx('غير مرتبط', 'Unlinked')}</td>
                   <td className="p-2">{city}</td><td className="p-2">{contract}</td>
                   <td className="p-2" dir="ltr">{period}</td><td className="p-2">{metric ?? '—'}</td>
                 </tr>;
@@ -538,7 +583,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
           </div>
           {preview.length > 50 && <p className="text-xs text-slate-500">{tx('تُعرض أول 50 صفاً فقط.', 'Only the first 50 rows are shown.')}</p>}
           <div className="flex justify-end">
-            <button type="button" disabled={busy || !preview.length || !!previewErrors.length} onClick={() => { void savePreview(); }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            <button type="button" disabled={busy || !preview.length || !!previewErrors.length || !!unmatched.length} onClick={() => { void savePreview(); }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
               {busy ? tx('جارٍ الحفظ...', 'Saving...') : tx(`حفظ ${preview.length} صفاً`, `Save ${preview.length} rows`)}
             </button>
           </div>
@@ -575,7 +620,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
                   return next;
                 })} /></td>}
                 <td className="p-2 font-mono">{record.riderId as string}</td>
-                <td className="p-2 font-bold">{record.driverName as string || '—'}</td>
+                <td className="p-2 font-bold">{drivers.find((driver) => driver.id === record.driverId)?.fullName || tx('غير مرتبط', 'Unlinked')}</td>
                 <td className="p-2" dir="ltr">{period}</td>
                 <td className="p-2">{record.cityName as string || '—'}</td>
                 <td className="p-2">{record.contractName as string || '—'}</td>

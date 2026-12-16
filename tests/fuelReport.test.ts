@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fuelChipSystemLabel, fuelDatePeriodRange, fuelQuotaStatusLabel, fuelRecordDateLabel, fuelRecordInDateRange, fuelShiftLabel, summarizeFuelRecords } from '../src/modules/fuel/fuelReport';
+import { fuelChipSystemLabel, fuelDatePeriodRange, fuelQuotaStatusLabel, fuelRecordDateLabel, fuelRecordInDateRange, fuelRecordsForDriverPeriod, fuelShiftLabel, summarizeFuelRecords } from '../src/modules/fuel/fuelReport';
 import type { FuelRecord } from '../src/types';
 import { fuelRecordPrintBody } from '../src/modules/fuel/printFuelRecord';
 import { handleOperationalLifecycle } from '../src/services/operationalSyncService';
@@ -45,6 +45,20 @@ test('fuel report totals use only the supplied filtered records', () => {
   ] as FuelRecord[];
   assert.deepEqual(summarizeFuelRecords(records.slice(0, 2)), { totalCost: 80, totalLiters: 30 });
   assert.deepEqual(summarizeFuelRecords([]), { totalCost: 0, totalLiters: 0 });
+});
+
+test('performance fuel totals use the same driver and exclude overlapping aggregate periods', () => {
+  const records = [
+    { id: 'daily', driverId: 'd1', date: '2026-01-01', totalCost: 20, liters: 10 },
+    { id: 'period', driverId: 'd1', date: '2026-01-31', periodStart: '2026-01-10', periodEnd: '2026-01-31', totalCost: 40, liters: 20 },
+    { id: 'boundary', driverId: 'd1', date: '2026-02-02', periodStart: '2026-01-25', periodEnd: '2026-02-02', totalCost: 90, liters: 40 },
+    { id: 'other', driverId: 'd2', date: '2026-01-10', totalCost: 100, liters: 50 },
+  ] as FuelRecord[];
+  const result = fuelRecordsForDriverPeriod(records, 'd1', '2026-01-01', '2026-01-31');
+  assert.deepEqual(result.records.map((record) => record.id), ['daily', 'period']);
+  assert.equal(result.boundaryCount, 1);
+  assert.equal(result.totalCost, 60);
+  assert.equal(result.totalLiters, 30);
 });
 
 test('fuel report labels distinguish partial quotas and custom or missing shifts', () => {

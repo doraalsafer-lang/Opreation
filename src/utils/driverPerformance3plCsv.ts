@@ -323,6 +323,12 @@ function recordValue(record: Record<string, string>, headers: string[], aliases:
   return header ? record[header] || '' : '';
 }
 
+function identityValue(record: Record<string, string>, headers: string[], aliases: string[]): string {
+  const map = headerAliases(headers);
+  const header = aliases.map(normalizeHeader).map((alias) => map[alias]).find(Boolean);
+  return header ? record[header] || '' : '';
+}
+
 function mapRows(text: string): { headers: string[]; records: Record<string, string>[]; delimiter: ',' | ';' } {
   const delimiter = detectDelimiter(text);
   const matrix = parseCsvRows(text.replace(/^\ufeff/, ''), delimiter);
@@ -334,12 +340,20 @@ function mapRows(text: string): { headers: string[]; records: Record<string, str
 export function matchRiderToDriver(riderId: string, drivers: Driver[]): Driver | null {
   const normalized = normalizeIdentifier(riderId);
   if (!normalized) return null;
-  return drivers.find((driver) =>
+  const matches = drivers.filter((driver) =>
     normalizeIdentifier(driver.riderId) === normalized ||
     normalizeIdentifier(driver.rentedAccountCode) === normalized ||
     normalizeIdentifier(driver.iqamaNumber) === normalized ||
     normalizeIdentifier(driver.id) === normalized
-  ) || null;
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export function resolveThreePlDriver<T extends { riderId: string; driverId?: string; driverName: string }>(row: T, drivers: Driver[]): T {
+  const driver = row.driverId
+    ? drivers.find((item) => item.id === row.driverId)
+    : matchRiderToDriver(row.riderId, drivers);
+  return driver ? { ...row, driverId: driver.id, driverName: driver.fullName } : row;
 }
 
 export function getUnmatchedRiderIds(riderIds: string[], drivers: Driver[]): string[] {
@@ -410,13 +424,13 @@ export async function parseRiderPerformanceCsv(
   if (!hasSignature) errors.push('صيغة CSV غير صالحة. استخدم تبويب أداء المناديب / Rider Performance.');
   if (!records.length) errors.push('الملف لا يحتوي على صفوف بيانات.');
   const rows = records.map((record) => {
-    const riderId = recordValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
+    const riderId = identityValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
     const match = drivers ? matchRiderToDriver(riderId, drivers) : null;
     return {
       riderId,
-      driverName: recordValue(record, headers, ['Rider Name', 'driver name', 'name']),
-      cityName: recordValue(record, headers, ['City Name', 'city']),
-      contractName: recordValue(record, headers, ['Contract Name', 'contract']),
+      driverName: match?.fullName || identityValue(record, headers, ['Rider Name', 'driver name', 'name']),
+      cityName: identityValue(record, headers, ['City Name', 'city']),
+      contractName: identityValue(record, headers, ['Contract Name', 'contract']),
       vehicleName: recordValue(record, headers, ['Vehicle Name', 'vehicle']),
       batchNumber: recordValue(record, headers, ['Batch Number', 'batch']),
       tgaStatus: recordValue(record, headers, ['TGA Status', 'status']),
@@ -449,6 +463,7 @@ export async function parseRiderPerformanceCsv(
       ...(match ? { driverId: match.id } : {}),
     };
   }).filter((row) => row.riderId);
+  if (rows.length !== records.length) errors.push('يوجد صف بدون Rider Id؛ صحح الملف قبل الحفظ.');
   return {
     rows, headers, delimiter, encoding: decoded.encoding,
     unmatchedRiderIds: drivers ? getUnmatchedRiderIds(rows.map((row) => row.riderId), drivers) : [],
@@ -482,19 +497,19 @@ export async function parseDeliveryQualityCsv(
     const periodEnd = (!options?.periodType || options.periodType === 'monthly') && periodMonth
       ? monthEnd(periodMonth)
       : normalizeDate(options?.periodEnd) || (periodMonth ? monthEnd(periodMonth) : '');
-    const riderId = recordValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
+    const riderId = identityValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
     const match = drivers ? matchRiderToDriver(riderId, drivers) : null;
     const rawSegment = recordValue(record, headers, ['Segment', 'classification', 'quality segment']).trim().toUpperCase();
     const segment = (['A', 'B', 'C', 'D', 'E'].includes(rawSegment) ? rawSegment : 'E') as DeliveryQuality3plRow['segment'];
     return {
       riderId,
-      driverName: recordValue(record, headers, ['Rider Name', 'driver name', 'name']),
+      driverName: match?.fullName || identityValue(record, headers, ['Rider Name', 'driver name', 'name']),
       monthLabel,
       periodType,
       periodStart,
       periodEnd,
-      cityName: recordValue(record, headers, ['City Name', 'city']),
-      contractName: recordValue(record, headers, ['Contract Name', 'contract']),
+      cityName: identityValue(record, headers, ['City Name', 'city']),
+      contractName: identityValue(record, headers, ['Contract Name', 'contract']),
       vehicleType: recordValue(record, headers, ['Vehicle Type', 'vehicle']),
       totalVerificationRequests: parseDecimal(recordValue(record, headers, ['Total Verification Requests', 'verification requests'])),
       successfulVerificationRequests: parseDecimal(recordValue(record, headers, ['Successful Verification Requests', 'successful verification'])),
@@ -510,6 +525,7 @@ export async function parseDeliveryQualityCsv(
       ...(match ? { driverId: match.id } : {}),
     };
   }).filter((row) => row.riderId);
+  if (rows.length !== records.length) errors.push('يوجد صف بدون Rider Id؛ صحح الملف قبل الحفظ.');
   return {
     rows, headers, delimiter, encoding: decoded.encoding,
     unmatchedRiderIds: drivers ? getUnmatchedRiderIds(rows.map((row) => row.riderId), drivers) : [],
@@ -537,17 +553,17 @@ export async function parseRiderDistanceCsv(
   if (!records.length) errors.push('الملف لا يحتوي على صفوف بيانات.');
   const rows = records.map((record) => {
     const recordDate = normalizeDate(recordValue(record, headers, ['Created Date', 'Date', 'record date', 'created date']));
-    const riderId = recordValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
+    const riderId = identityValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
     const match = drivers ? matchRiderToDriver(riderId, drivers) : null;
     return {
       riderId,
-      driverName: recordValue(record, headers, ['Rider Name', 'driver name', 'name']),
+      driverName: match?.fullName || identityValue(record, headers, ['Rider Name', 'driver name', 'name']),
       recordDate,
       periodType: 'daily' as ThreePlPeriodType,
       periodStart: recordDate,
       periodEnd: recordDate,
-      cityName: recordValue(record, headers, ['City Name', 'city']),
-      contractName: recordValue(record, headers, ['Contract Name', 'contract']),
+      cityName: identityValue(record, headers, ['City Name', 'city']),
+      contractName: identityValue(record, headers, ['Contract Name', 'contract']),
       totalKm: parseDecimal(recordValue(record, headers, ['Total KM', 'total km'])),
       payableKm: parseDecimal(recordValue(record, headers, ['Payable KM', 'payable km'])),
       avgKm: parseDecimal(recordValue(record, headers, ['AVG KM', 'avg km', 'average km'])),
@@ -555,6 +571,7 @@ export async function parseRiderDistanceCsv(
       ...(match ? { driverId: match.id } : {}),
     };
   }).filter((row) => row.riderId && row.recordDate);
+  if (rows.length !== records.length) errors.push('يوجد صف بدون Rider Id أو تاريخ صالح؛ صحح الملف قبل الحفظ.');
   const uniqueDates = [...new Set(rows.map((row) => row.recordDate).filter(Boolean))].sort();
   const periodStart = uniqueDates[0] || normalizeDate(options?.periodStart) || '';
   const periodEnd = uniqueDates[uniqueDates.length - 1] || normalizeDate(options?.periodEnd) || periodStart;

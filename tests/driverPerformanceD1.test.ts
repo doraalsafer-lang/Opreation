@@ -91,6 +91,17 @@ test('Cloudflare D1 preserves atomic imports, concurrent overlap guards and revi
       const row = await db.prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE ${condition}`).first();
       return Number(row.count);
     };
+    const threePl = await request('POST', 'rider_performance_reports_3pl', {
+      riderId: ' R-100 ', driverId: 'd1', driverName: 'Riyadh', cityName: 'Riyadh',
+      periodStart: '2026-01-01', periodEnd: '2026-01-31',
+    });
+    assert.equal(threePl.status, 201);
+    const stored3pl = await db.prepare('SELECT riderId, driverId, driverName, contractName FROM rider_performance_reports_3pl').first();
+    assert.deepEqual(stored3pl, { riderId: 'R-100', driverId: 'd1', driverName: 'Amina Fiction', contractName: '' });
+    const missingDriver = await request('POST', 'rider_performance_reports_3pl', {
+      riderId: 'R-101', driverId: 'missing', periodStart: '2026-01-01', periodEnd: '2026-01-31',
+    });
+    assert.equal(missingDriver.status, 400);
     const vehicles = await Promise.all([request('GET', 'vehicles'), request('GET', 'vehicles'), request('GET', 'vehicles')]);
     assert.deepEqual(vehicles.map((response) => response.status), [200, 200, 200]);
     assert.deepEqual(await vehicles[0].json(), [{ id: 'v1', status: 'in_operation', dayShiftStartTime: null }]);
