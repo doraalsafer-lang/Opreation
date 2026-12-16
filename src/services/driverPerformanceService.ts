@@ -2,6 +2,7 @@ import type {
   DriverPerformanceArchiveInput, DriverPerformanceArchivedReport, DriverPerformanceConfig, DriverPerformanceConfigInput,
   DriverPerformanceInput, DriverPerformanceRecord, PerformanceContract, PerformanceDriver, PerformancePlatform,
 } from '../types/driverPerformance';
+import type { DeliveryQuality3plRecord, RiderDistance3plRecord, RiderPerformance3plRecord } from '../types/driverPerformance';
 import { isPerformanceDate, parsePerformanceConfig, parsePerformanceInput } from '../utils/driverPerformance';
 import { apiFetch, fetchCollectionStrict, invalidateCache } from './dataService';
 
@@ -13,6 +14,126 @@ export interface DriverPerformanceData {
   contracts: PerformanceContract[];
 }
 
+type ThreePlRow = RiderPerformance3plRecord | DeliveryQuality3plRecord | RiderDistance3plRecord;
+
+export function mergeThreePlPerformanceRecords(
+  drivers: PerformanceDriver[],
+  manualRecords: DriverPerformanceRecord[],
+  riderRows: ThreePlRow[],
+  qualityRows: ThreePlRow[],
+  distanceRows: ThreePlRow[],
+): DriverPerformanceRecord[] {
+  const synthetic: DriverPerformanceRecord[] = [];
+  const now = new Date().toISOString();
+  const buckets = new Map<string, {
+    driverId: string;
+    periodStart: string;
+    periodEnd: string;
+    workingHours: number;
+    orders: number;
+    delayMinutes: number;
+    distanceKm: number;
+    violations: number;
+    deliveryRate: number | null;
+    acceptanceRate: number | null;
+    acceptanceWeight: number;
+    deliveryWeight: number;
+    completedInTime: number;
+    completedOrders: number;
+    importIds: Set<string>;
+  }>();
+  const riderRowsTyped = riderRows as RiderPerformance3plRecord[];
+  const qualityRowsTyped = qualityRows as DeliveryQuality3plRecord[];
+  const distanceRowsTyped = distanceRows as RiderDistance3plRecord[];
+
+  const getDriverId = (row: ThreePlRow) => row.driverId || drivers.find((driver) =>
+    driver.riderId === row.riderId || driver.rentedAccountCode === row.riderId)?.id || '';
+
+  const bucket = (driverId: string, periodStart: string, periodEnd: string) => {
+    if (!driverId || !periodStart || !periodEnd || periodStart > periodEnd) return null;
+    const key = `${driverId}|${periodStart}|${periodEnd}`;
+    let value = buckets.get(key);
+    if (!value) {
+      value = { driverId, periodStart, periodEnd, workingHours: 0, orders: 0, delayMinutes: 0,
+        distanceKm: 0, violations: 0, deliveryRate: null, acceptanceRate: null, acceptanceWeight: 0,
+        deliveryWeight: 0, completedInTime: 0, completedOrders: 0, importIds: new Set<string>() };
+      buckets.set(key, value);
+    }
+    return value;
+  };
+
+  for (const row of riderRowsTyped) {
+    const driverId = getDriverId(row);
+    const value = bucket(driverId, row.periodStart, row.periodEnd);
+    if (!value) continue;
+    value.workingHours += Number(row.actualWorkingHours) || 0;
+    value.orders += Number(row.completedDeliveries) || 0;
+    value.delayMinutes += (Number(row.lostHours) || 0) * 60;
+    value.acceptanceWeight += Number(row.workingDays) || 1;
+    value.acceptanceRate = (value.acceptanceRate || 0) * ((value.acceptanceWeight - (Number(row.workingDays) || 1)) / value.acceptanceWeight)
+      + (Number(row.acceptanceRate) || 0) * ((Number(row.workingDays) || 1) / value.acceptanceWeight);
+    if (row.importId) value.importIds.add(row.importId);
+  }
+  for (const row of qualityRowsTyped) {
+    const driverId = getDriverId(row);
+    const value = bucket(driverId, row.periodStart, row.periodEnd);
+    if (!value) continue;
+    value.completedOrders += Number(row.completedOrders) || 0;
+    value.completedInTime += Number(row.completedOrdersInTime) || 0;
+    value.deliveryWeight += Number(row.completedOrders) || 1;
+    if (row.importId) value.importIds.add(row.importId);
+  }
+  for (const row of distanceRowsTyped) {
+    const driverId = getDriverId(row);
+    const value = bucket(driverId, row.periodStart || row.recordDate, row.periodEnd || row.recordDate);
+    if (!value) continue;
+    value.distanceKm += Number(row.payableKm) > 0 ? Number(row.payableKm) : (Number(row.totalKm) || 0);
+    if (row.importId) value.importIds.add(row.importId);
+  }
+
+  for (const value of buckets.values()) {
+    const overlapsManual = manualRecords.some((record) => record.driverId === value.driverId &&
+      record.periodStart <= value.periodEnd && value.periodStart <= record.periodEnd);
+    if (overlapsManual) continue;
+    const deliveryRate = value.completedOrders > 0
+      ? Math.max(0, Math.min(100, value.completedInTime * 100 / value.completedOrders))
+      : null;
+    const deliveryWeight = value.deliveryWeight;
+    void deliveryWeight;
+    const driver = drivers.find((item) => item.id === value.driverId);
+    if (!driver) continue;
+    const importId = [...value.importIds][0] || null;
+    synthetic.push({
+      id: `3pl-${value.driverId}-${value.periodStart}-${value.periodEnd}`,
+      driverId: value.driverId,
+      driverName: driver.fullName,
+      platformId: null,
+      contractId: null,
+      periodStart: value.periodStart,
+      periodEnd: value.periodEnd,
+      workingHours: value.workingHours,
+      orders: value.orders,
+      delayMinutes: value.delayMinutes,
+      distanceKm: value.distanceKm,
+      violations: value.violations,
+      notes: '3PL report',
+      improvementInstructions: '',
+      deliveryRate,
+      acceptanceRate: value.acceptanceRate,
+      source: 'csv',
+      importId,
+      createdById: 'system',
+      createdByName: '3PL',
+      updatedById: 'system',
+      updatedByName: '3PL',
+      createdAt: now,
+      updatedAt: now,
+      revision: 0,
+    });
+  }
+  return [...manualRecords, ...synthetic];
+}
+
 export function validatePerformanceDrivers<T extends { id: string; fullName: string }>(drivers: T[]): T[] {
   if (drivers.some((driver) => !driver || typeof driver.id !== 'string' || !driver.id ||
       typeof driver.fullName !== 'string' || !driver.fullName.trim())) {
@@ -22,12 +143,15 @@ export function validatePerformanceDrivers<T extends { id: string; fullName: str
 }
 
 export async function fetchDriverPerformanceData(): Promise<DriverPerformanceData> {
-  const [drivers, records, configs, platforms, contracts] = await Promise.all([
+  const [drivers, records, configs, platforms, contracts, riderRows, qualityRows, distanceRows] = await Promise.all([
     fetchCollectionStrict<PerformanceDriver>('drivers', { rawValues: true }),
     fetchCollectionStrict<DriverPerformanceRecord>('driver_performance_records', { rawValues: true }),
     fetchCollectionStrict<DriverPerformanceConfig>('driver_performance_settings'),
     fetchCollectionStrict<PerformancePlatform>('delivery_platforms', { rawValues: true }),
     fetchCollectionStrict<PerformanceContract>('platform_contracts', { rawValues: true }),
+    fetchCollectionStrict<RiderPerformance3plRecord>('rider_performance_reports_3pl', { rawValues: true }),
+    fetchCollectionStrict<DeliveryQuality3plRecord>('delivery_quality_reports_3pl', { rawValues: true }),
+    fetchCollectionStrict<RiderDistance3plRecord>('rider_distance_reports_3pl', { rawValues: true }),
   ]);
   const parsedConfig = configs.length === 1 ? parsePerformanceConfig(configs[0], true) : null;
   if (configs.length > 1 || (configs.length === 1 && (!configs[0] || configs[0].id !== 'global' ||
@@ -45,10 +169,17 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
     if (!parsed.ok) throw new Error('يوجد سجل أداء غير صالح في قاعدة البيانات؛ يلزم مراجعته');
     return { ...record, ...parsed.value };
   });
+  const linkedRecords = mergeThreePlPerformanceRecords(
+    drivers,
+    normalizedRecords,
+    riderRows,
+    qualityRows,
+    distanceRows,
+  );
   return {
     drivers: drivers.map(({ id, fullName, iqamaNumber, status, platformId, photoUrl, avatar }) =>
       ({ id, fullName, iqamaNumber, status, platformId, photoUrl, avatar })),
-    records: normalizedRecords,
+    records: linkedRecords,
     config: configs[0] && parsedConfig?.ok ? { ...configs[0], ...parsedConfig.value } : null,
     platforms,
     contracts,
@@ -59,6 +190,9 @@ function refreshPerformanceViews(notifyDashboard = true): void {
   invalidateCache('recycle_bin');
   invalidateCache('driver_performance_records');
   invalidateCache('driver_performance_reports');
+  invalidateCache('rider_performance_reports_3pl');
+  invalidateCache('delivery_quality_reports_3pl');
+  invalidateCache('rider_distance_reports_3pl');
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('documents-archive-updated'));
     if (notifyDashboard) window.dispatchEvent(new Event('performance-data-updated'));

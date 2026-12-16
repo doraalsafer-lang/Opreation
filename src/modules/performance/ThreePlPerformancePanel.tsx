@@ -124,10 +124,10 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   }, [canRead]);
 
   useEffect(() => {
-    if (tab === 'rider' || tab === 'quality') {
-      if (periodType === 'daily') setPeriodType('monthly');
-    }
-  }, [tab]);
+    setRangeStart(periodStart);
+    setRangeEnd(periodEnd);
+    setRecordDate(periodStart || new Date().toISOString().slice(0, 10));
+  }, [periodStart, periodEnd]);
 
   const downloadCsv = (csv: string, fileName: string) => {
     const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' });
@@ -169,11 +169,13 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       if (sequence !== readSequence.current) return;
       if (detected) setTab(detected);
       const effectiveTab = detected || (tab === 'overview' ? 'rider' : tab);
+      const effectivePeriodStart = periodType === 'daily' ? recordDate : rangeStart;
+      const effectivePeriodEnd = periodType === 'daily' ? recordDate : rangeEnd;
       const periodOptions = effectiveTab === 'distance'
         ? { periodType: undefined, periodStart: undefined, periodEnd: undefined }
         : effectiveTab === 'quality'
-          ? { periodType, periodStart: rangeStart, periodEnd: rangeEnd }
-          : { periodType, periodStart: rangeStart, periodEnd: rangeEnd };
+          ? { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd }
+          : { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd };
       const result = effectiveTab === 'quality'
         ? await parseDeliveryQualityCsv(file, periodOptions, drivers)
         : effectiveTab === 'distance'
@@ -507,7 +509,11 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
             </select>
           </label>
           {periodType === 'daily' && <label className="text-xs font-bold text-slate-600">{tx('التاريخ', 'Date')}
-            <input type="date" value={recordDate} onChange={(event) => setRecordDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+            <input type="date" value={recordDate} onChange={(event) => {
+              setRecordDate(event.target.value);
+              setRangeStart(event.target.value);
+              setRangeEnd(event.target.value);
+            }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
           </label>}
           {periodType === 'monthly' && <label className="text-xs font-bold text-slate-600">{tx('الشهر', 'Month')}
             <input type="month" value={rangeStart.slice(0, 7)} onChange={(event) => {

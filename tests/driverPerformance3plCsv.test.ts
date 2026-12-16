@@ -86,6 +86,20 @@ test('3PL CSV parser detects windows-1256 encoded Arabic exports', async () => {
   assert.equal(parsed.rows.length, 1);
 });
 
+test('rider and quality reports preserve a daily period instead of changing it to monthly', async () => {
+  const riderCsv = `${THREE_PL_OFFICIAL_TEMPLATES.rider}R-100,Ahmed,RIYADH,Jahez,Van,B1,Compliant,,6,1,12,11,11,92,1,0,95,90,0,0,10,9,9,0,0,0,0,0,0,98\n`;
+  const qualityCsv = `Month,Rider Id,Rider Name,City Name,Contract Name,Vehicle Type,Total Verification Requests,Successful Verification Requests,Verification Success Rate,Gross Orders,Completed Orders,Completed Orders In Time,Failed Orders By Rider,On Time Delivery Score,Fail Rate Score,Final Delivery Quality Score,Segment\n2026-11-30,R-100,Ahmed,RIYADH,Jahez,Motorcycle,10,9,90,100,95,92,3,95,3,94,A\n`;
+  const options = { periodType: 'daily' as const, periodStart: '2026-11-30', periodEnd: '2026-11-30' };
+  const rider = await parseRiderPerformanceCsv(utf8(riderCsv), options);
+  const quality = await parseDeliveryQualityCsv(utf8(qualityCsv), options);
+  assert.equal(rider.periodType, 'daily');
+  assert.equal(rider.rows[0].periodStart, '2026-11-30');
+  assert.equal(rider.rows[0].periodEnd, '2026-11-30');
+  assert.equal(quality.periodType, 'daily');
+  assert.equal(quality.rows[0].periodStart, '2026-11-30');
+  assert.equal(quality.rows[0].periodEnd, '2026-11-30');
+});
+
 test('distance CSV supports one-day, weekly, monthly and custom periods', async () => {
   const makeDistance = (dates: string[]) =>
     `Created Date,Rider Id,Rider Name,City Name,Contract Name,Total KM,Payable KM,AVG KM,Completed Deliveries\n${dates.map((date) =>

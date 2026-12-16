@@ -495,6 +495,22 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
             <input id="performance-report-start" type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>
           <div><label htmlFor="performance-report-end" className="mb-1 block text-xs font-bold text-slate-600">{tx('إلى', 'To')}</label>
             <input id="performance-report-end" type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => {
+              const today = new Date().toISOString().slice(0, 10);
+              setPeriodStart(today);
+              setPeriodEnd(today);
+            }} className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
+              {tx('اليوم', 'Today')}
+            </button>
+            <button type="button" onClick={() => {
+              const month = new Date().toISOString().slice(0, 7);
+              setPeriodStart(`${month}-01`);
+              setPeriodEnd(`${month}-${String(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate()).padStart(2, '0')}`);
+            }} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">
+              {tx('الشهر الحالي', 'Current month')}
+            </button>
+          </div>
           <div className="min-w-0 max-w-full"><label htmlFor="performance-platform-filter" className="mb-1 block text-xs font-bold text-slate-600">{tx('المنصة', 'Platform')}</label>
             <select id="performance-platform-filter" value={platformFilter} onChange={(event) => {
               setPlatformFilter(event.target.value);

@@ -14,6 +14,7 @@ import type {
 } from '../src/types/driverPerformance';
 import { summarizeDriverPerformance } from '../src/utils/driverPerformance';
 import { buildDriverPerformancePrintHtml } from '../src/utils/printDriverPerformance';
+import { mergeThreePlPerformanceRecords } from '../src/services/driverPerformanceService';
 
 const config: DriverPerformanceConfigInput = {
   periodDays: 30,
@@ -129,6 +130,42 @@ test('individual and group reports are bilingual, escaped, paginated and use the
     summaries: [{ ...summaries[0], boundaryRecords: [{} as DriverPerformanceRecord] }],
     config, periodStart: '2026-01-15', periodEnd: '2026-01-30', generatedAt: '', language: 'ar',
   }), /السجلات المتقاطعة/);
+});
+
+test('3PL rider, quality and distance reports merge into one dashboard performance record', () => {
+  const driver = { id: 'd1', fullName: 'Ahmed', riderId: 'R-100', status: 'active' };
+  const merged = mergeThreePlPerformanceRecords(
+    [driver],
+    [],
+    [{ driverId: 'd1', riderId: 'R-100', driverName: 'Ahmed', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+      actualWorkingHours: 200, completedDeliveries: 300, lostHours: 2, workingDays: 20, acceptanceRate: 95,
+      payableKm: 0, cityName: 'Riyadh', contractName: 'Jahez', importId: 'i1' } as never],
+    [{ driverId: 'd1', riderId: 'R-100', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+      completedOrders: 100, completedOrdersInTime: 92, importId: 'i1' } as never],
+    [{ driverId: 'd1', riderId: 'R-100', recordDate: '2026-11-30', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+      payableKm: 900, totalKm: 950, completedDeliveries: 40, importId: 'i1' } as never],
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].driverId, 'd1');
+  assert.equal(merged[0].workingHours, 200);
+  assert.equal(merged[0].orders, 300);
+  assert.equal(merged[0].delayMinutes, 120);
+  assert.equal(merged[0].distanceKm, 900);
+  assert.equal(merged[0].acceptanceRate, 95);
+  assert.equal(merged[0].deliveryRate, 92);
+
+  const notDuplicated = mergeThreePlPerformanceRecords(
+    [driver],
+    [{ id: 'manual', driverId: 'd1', driverName: 'Ahmed', periodStart: '2026-11-10', periodEnd: '2026-11-20',
+      workingHours: 100, orders: 100, delayMinutes: 0, distanceKm: 100, violations: 0, notes: '', improvementInstructions: '',
+      deliveryRate: null, acceptanceRate: null, source: 'manual', importId: null, createdById: 'u', createdByName: 'u',
+      updatedById: 'u', updatedByName: 'u', createdAt: 'now', updatedAt: 'now', revision: 0 }],
+    [{ driverId: 'd1', riderId: 'R-100', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+      actualWorkingHours: 200, completedDeliveries: 300, lostHours: 2, workingDays: 20, acceptanceRate: 95 } as never],
+    [], [],
+  );
+  assert.equal(notDuplicated.length, 1);
+  assert.equal(notDuplicated[0].id, 'manual');
 });
 
 test('performance navigation is available to operations but not the freelancer-only role', () => {
