@@ -16,9 +16,9 @@ interface Props {
 }
 
 const Metric: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
-  <div className="rounded-xl bg-white/80 px-3 py-2">
-    <div className="text-[11px] font-bold text-slate-500">{label}</div>
-    <div className="mt-1 break-words text-sm font-extrabold text-slate-900">{value}</div>
+  <div className="flex min-w-0 flex-col items-center rounded-xl bg-white/80 px-3 py-2 text-center">
+    <div className="min-h-4 text-[11px] font-bold leading-4 text-slate-500">{label}</div>
+    <div className="mt-1 w-full whitespace-nowrap font-mono text-sm font-extrabold tabular-nums text-slate-900">{value}</div>
   </div>
 );
 

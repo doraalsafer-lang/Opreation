@@ -34,9 +34,9 @@ const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bo
 const primaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 const PerformanceMetric: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
-  <div className="min-w-0 rounded-xl bg-slate-50 px-3 py-2">
-    <dt className="break-words text-xs font-medium text-slate-500">{label}</dt>
-    <dd className="mt-1 break-words text-sm font-bold text-slate-900">{value}</dd>
+  <div className="flex min-w-0 flex-col items-center rounded-xl bg-slate-50 px-3 py-2 text-center">
+    <dt className="min-h-4 break-words text-xs font-medium leading-4 text-slate-500">{label}</dt>
+    <dd className="mt-1 w-full whitespace-nowrap font-mono text-sm font-bold tabular-nums text-slate-900">{value}</dd>
   </div>
 );
 

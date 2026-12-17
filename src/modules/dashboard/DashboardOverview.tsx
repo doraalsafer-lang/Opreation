@@ -436,9 +436,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                             [tx('التأخير (د)', 'Delay (min)'), format(summary.totals?.delayMinutes, 0)],
                             [tx('التقييم', 'Score'), formatScore(summary.score)],
                           ].map(([label, value]) => (
-                            <div key={label} className="min-w-0">
-                              <dt className="text-[10px] font-semibold text-slate-400">{label}</dt>
-                              <dd className="mt-1 break-words text-xs font-bold text-slate-800" dir="auto">{value}</dd>
+                            <div key={label} className="flex min-w-0 flex-col items-center justify-start rounded-lg bg-white/70 px-1 py-1 text-center">
+                              <dt className="min-h-4 break-words text-[10px] font-semibold leading-4 text-slate-400">{label}</dt>
+                              <dd className="mt-1 w-full whitespace-nowrap font-mono text-xs font-extrabold tabular-nums text-slate-800">{value}</dd>
                             </div>
                           ))}
                         </dl>
