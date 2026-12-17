@@ -32,7 +32,7 @@ import { syncDriverIdlePlatformsToFreelancerPool } from '../../services/freelanc
 import { logAuditAction } from '../../services/auditService';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { getDaysUntil, getMissingDriverDocuments } from '../../utils/driverCompliance';
+import { getDaysUntil, getMissingDriverDocuments, isDriverDocumentComplianceRelevant } from '../../utils/driverCompliance';
 import { getFreelancerDriverIds } from '../../utils/driverClassification';
 
 export const DriverList: React.FC = () => {
@@ -172,21 +172,22 @@ export const DriverList: React.FC = () => {
   const regularDrivers = rentals === null ? [] : drivers.filter((driver) => !freelancerIds.has(driver.id));
   const freelancerDrivers = rentals === null ? [] : drivers.filter((driver) => freelancerIds.has(driver.id));
   const visibleDrivers = driverGroup === 'regular' ? regularDrivers : freelancerDrivers;
+  const documentComplianceDrivers = visibleDrivers.filter(isDriverDocumentComplianceRelevant);
   const activeDrivers = visibleDrivers.filter((d) => d.status === 'active').length;
   const vacationDrivers = visibleDrivers.filter((d) => d.status === 'vacation').length;
-  const expiringLicenses = visibleDrivers.filter((d) => {
+  const expiringLicenses = documentComplianceDrivers.filter((d) => {
     const days = getDaysUntil(d.licenseExpiryDate);
     return days !== null && days <= 30;
   }).length;
-  const iqamaAlerts = visibleDrivers.filter((driver) => {
+  const iqamaAlerts = documentComplianceDrivers.filter((driver) => {
     const days = getDaysUntil(driver.iqamaExpiryDate);
     return days !== null && days <= 30;
   }).length;
-  const driversWithoutIqamaDate = visibleDrivers.filter(
+  const driversWithoutIqamaDate = documentComplianceDrivers.filter(
     (driver) => getDaysUntil(driver.iqamaExpiryDate) === null
   ).length;
-  const driversWithMissingDocs = visibleDrivers.filter((driver) => getMissingDriverDocuments(driver).length > 0);
-  const missingDocsCount = visibleDrivers.reduce(
+  const driversWithMissingDocs = documentComplianceDrivers.filter((driver) => getMissingDriverDocuments(driver).length > 0);
+  const missingDocsCount = documentComplianceDrivers.reduce(
     (total, driver) => total + getMissingDriverDocuments(driver).length,
     0
   );

@@ -29,3 +29,7 @@ export function getDaysUntil(dateValue?: string, now = new Date()): number | nul
   const expiryDay = new Date(expiry.getFullYear(), expiry.getMonth(), expiry.getDate());
   return Math.ceil((expiryDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
+
+export function isDriverDocumentComplianceRelevant(driver: Driver): boolean {
+  return !['inactive', 'suspended', 'terminated'].includes(driver.status);
+}

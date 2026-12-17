@@ -38,7 +38,7 @@ import { getFreelancerDriverIds } from '../../utils/driverClassification';
 import { ActiveTab } from '../../components/common/Sidebar';
 import { validatePerformanceDrivers } from '../../services/driverPerformanceService';
 import { validateDashboardMaintenance, validateDashboardTasks, validateDashboardVehicles } from '../../utils/dashboardOperations';
-import { getDaysUntil, getMissingDriverDocuments } from '../../utils/driverCompliance';
+import { getDaysUntil, getMissingDriverDocuments, isDriverDocumentComplianceRelevant } from '../../utils/driverCompliance';
 import { DashboardSourcesNotice, useDashboardSources } from './DashboardSources';
 
 const executiveSources = [
@@ -103,15 +103,16 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
 
   // Metrics Calculations
   const activeDrivers = drivers.filter((d) => d.status === 'active').length;
-  const iqamaAlerts = drivers.filter((driver) => {
+  const documentComplianceDrivers = drivers.filter(isDriverDocumentComplianceRelevant);
+  const iqamaAlerts = documentComplianceDrivers.filter((driver) => {
     const days = getDaysUntil(driver.iqamaExpiryDate);
     return days !== null && days <= 30;
   }).length;
-  const driversWithoutIqamaDate = drivers.filter(
+  const driversWithoutIqamaDate = documentComplianceDrivers.filter(
     (driver) => getDaysUntil(driver.iqamaExpiryDate) === null
   ).length;
-  const driversWithMissingDocs = drivers.filter((driver) => getMissingDriverDocuments(driver).length > 0).length;
-  const expiredIqamas = drivers.filter((driver) => {
+  const driversWithMissingDocs = documentComplianceDrivers.filter((driver) => getMissingDriverDocuments(driver).length > 0).length;
+  const expiredIqamas = documentComplianceDrivers.filter((driver) => {
     const days = getDaysUntil(driver.iqamaExpiryDate);
     return days !== null && days < 0;
   }).length;
@@ -139,6 +140,10 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({ onNaviga
   const nowTime = new Date().getTime();
   const expiringDocs = documents.filter((doc) => {
     if (!doc.expiryDate) return false;
+    if (doc.ownerType === 'driver' && doc.ownerId) {
+      const owner = drivers.find((driver) => driver.id === doc.ownerId);
+      if (owner && !isDriverDocumentComplianceRelevant(owner)) return false;
+    }
     const expTime = new Date(doc.expiryDate).getTime();
     const diffDays = Math.ceil((expTime - nowTime) / (1000 * 60 * 60 * 24));
     return diffDays <= 30;

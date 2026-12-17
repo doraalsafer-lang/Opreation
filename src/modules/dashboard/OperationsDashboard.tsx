@@ -28,7 +28,7 @@ import {
   validateDashboardAttendance, validateDashboardMaintenance, validateDashboardTasks, validateDashboardVehicles,
 } from '../../utils/dashboardOperations';
 import { dashboardUtcDate } from '../../utils/dashboardPerformance';
-import { getDaysUntil, getMissingDriverDocuments } from '../../utils/driverCompliance';
+import { getDaysUntil, getMissingDriverDocuments, isDriverDocumentComplianceRelevant } from '../../utils/driverCompliance';
 import { DashboardSourcesNotice, useDashboardSources } from './DashboardSources';
 
 const operationSources = ['drivers', 'vehicles', 'tasks', 'maintenance_records', 'fuel_records', 'attendance'] as const;
@@ -82,14 +82,15 @@ export const OperationsDashboard: React.FC<OperationsDashboardProps> = ({
   const attendanceRate = todayAttendance.length
     ? Math.round(((presentDrivers + todayAttendance.filter((a) => a.status === 'late').length) / todayAttendance.length) * 100)
     : 0;
-  const iqamaAlerts = drivers.filter((driver) => {
+  const documentComplianceDrivers = drivers.filter(isDriverDocumentComplianceRelevant);
+  const iqamaAlerts = documentComplianceDrivers.filter((driver) => {
     const days = getDaysUntil(driver.iqamaExpiryDate);
     return days !== null && days <= 30;
   }).length;
-  const driversWithoutIqamaDate = drivers.filter(
+  const driversWithoutIqamaDate = documentComplianceDrivers.filter(
     (driver) => getDaysUntil(driver.iqamaExpiryDate) === null
   ).length;
-  const driversWithMissingDocs = drivers.filter((driver) => getMissingDriverDocuments(driver).length > 0).length;
+  const driversWithMissingDocs = documentComplianceDrivers.filter((driver) => getMissingDriverDocuments(driver).length > 0).length;
 
   return (
     <div className="space-y-6">
