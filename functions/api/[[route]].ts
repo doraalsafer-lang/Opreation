@@ -328,7 +328,7 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       notifiedDeliveries REAL, completedDeliveries REAL, acceptedDeliveries REAL, stackedDeliveries REAL,
       declinedDeliveries REAL, cancelledDeliveries REAL, deductionDeliveries REAL,
       notAcceptedDeliveries REAL, manualUndispatched REAL, chatResponseRate REAL,
-      importId TEXT, createdById TEXT, createdAt TEXT, updatedAt TEXT
+      importId TEXT, matchStatus TEXT, createdById TEXT, createdAt TEXT, updatedAt TEXT
     )`,
     delivery_quality_reports_3pl: `CREATE TABLE IF NOT EXISTS delivery_quality_reports_3pl (
       id TEXT PRIMARY KEY, driverId TEXT, riderId TEXT, driverName TEXT, periodType TEXT,
@@ -336,12 +336,12 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       totalVerificationRequests REAL, successfulVerificationRequests REAL, verificationSuccessRate REAL,
       grossOrders REAL, completedOrders REAL, completedOrdersInTime REAL, failedOrdersByRider REAL,
       onTimeDeliveryScore REAL, failRateScore REAL, finalDeliveryQualityScore REAL, segment TEXT,
-      importId TEXT, createdById TEXT, createdAt TEXT, updatedAt TEXT
+      importId TEXT, matchStatus TEXT, createdById TEXT, createdAt TEXT, updatedAt TEXT
     )`,
     rider_distance_reports_3pl: `CREATE TABLE IF NOT EXISTS rider_distance_reports_3pl (
       id TEXT PRIMARY KEY, driverId TEXT, riderId TEXT, driverName TEXT, recordDate TEXT,
       periodType TEXT, periodStart TEXT, periodEnd TEXT, cityName TEXT, contractName TEXT, totalKm REAL, payableKm REAL,
-      avgKm REAL, completedDeliveries REAL, importId TEXT, createdById TEXT,
+      avgKm REAL, completedDeliveries REAL, importId TEXT, matchStatus TEXT, createdById TEXT,
       createdAt TEXT, updatedAt TEXT
     )`,
   };
@@ -354,7 +354,7 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
       const required: Record<string, string> = {
         driverId: 'TEXT', riderId: 'TEXT', driverName: 'TEXT', cityName: 'TEXT', contractName: 'TEXT',
         vehicleName: 'TEXT', batchNumber: 'TEXT', tgaStatus: 'TEXT', errorCodes: 'TEXT',
-        periodType: 'TEXT', periodStart: 'TEXT', periodEnd: 'TEXT', importId: 'TEXT', createdById: 'TEXT',
+        periodType: 'TEXT', periodStart: 'TEXT', periodEnd: 'TEXT', importId: 'TEXT', matchStatus: 'TEXT', createdById: 'TEXT',
         createdAt: 'TEXT', updatedAt: 'TEXT',
       };
       for (const [column, type] of Object.entries(required)) {
@@ -375,7 +375,7 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
         verificationSuccessRate: 'REAL', grossOrders: 'REAL', completedOrders: 'REAL',
         completedOrdersInTime: 'REAL', failedOrdersByRider: 'REAL', onTimeDeliveryScore: 'REAL',
         failRateScore: 'REAL', finalDeliveryQualityScore: 'REAL', segment: 'TEXT',
-        importId: 'TEXT', createdById: 'TEXT', createdAt: 'TEXT', updatedAt: 'TEXT',
+        importId: 'TEXT', matchStatus: 'TEXT', createdById: 'TEXT', createdAt: 'TEXT', updatedAt: 'TEXT',
       };
       for (const [column, type] of Object.entries(required)) {
         if (!columns.has(column)) await db.prepare(`ALTER TABLE delivery_quality_reports_3pl ADD COLUMN "${column}" ${type}`).run();
@@ -392,7 +392,7 @@ async function ensureRuntimeTables(db: D1Database, table: string, payrollReadOnl
         driverId: 'TEXT', riderId: 'TEXT', driverName: 'TEXT', recordDate: 'TEXT',
         periodType: 'TEXT', periodStart: 'TEXT', periodEnd: 'TEXT', cityName: 'TEXT',
         contractName: 'TEXT', totalKm: 'REAL', payableKm: 'REAL', avgKm: 'REAL',
-        completedDeliveries: 'REAL', importId: 'TEXT', createdById: 'TEXT',
+        completedDeliveries: 'REAL', importId: 'TEXT', matchStatus: 'TEXT', createdById: 'TEXT',
         createdAt: 'TEXT', updatedAt: 'TEXT',
       };
       for (const [column, type] of Object.entries(required)) {
@@ -1976,6 +1976,8 @@ export async function onRequestPost(context: any): Promise<Response> {
       }
       body.riderId = body.riderId.trim();
       body.contractName = typeof body.contractName === 'string' ? body.contractName.trim() : '';
+      body.matchStatus = ['linked', 'stopped', 'unmatched'].includes(String(body.matchStatus))
+        ? body.matchStatus : (body.driverId ? 'linked' : 'unmatched');
       if (body.driverId) {
         if (typeof body.driverId !== 'string') return jsonResponse({ error: 'معرّف المندوب غير صالح' }, 400);
         const driver = await db.prepare('SELECT fullName FROM drivers WHERE id = ?').bind(body.driverId).first<{ fullName: string }>();

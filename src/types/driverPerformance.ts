@@ -91,6 +91,7 @@ export interface ThreePlBaseRecord {
   cityName?: string;
   contractName?: string;
   importId: string | null;
+  matchStatus?: 'linked' | 'stopped' | 'unmatched';
   createdById: string;
   createdAt: string;
   updatedAt: string;

@@ -87,6 +87,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   const [driverFilter, setDriverFilter] = useState('all');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [linkSelections, setLinkSelections] = useState<Record<string, string>>({});
+  const [stoppedRiderIds, setStoppedRiderIds] = useState<Set<string>>(new Set());
   const readSequence = useRef(0);
 
   const canRead = canAccess(['admin', 'executive', 'general_manager', 'operations_manager', 'supervisor', 'stakeholder']);
@@ -149,6 +150,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     setPreviewDelimiter('');
     setPreviewUnmatched([]);
     setLinkSelections({});
+    setStoppedRiderIds(new Set());
   };
 
   const loadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -297,8 +299,8 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       setError(tx('صحح أخطاء الملف أو ارفع قالباً رسمياً قبل الحفظ.', 'Fix file errors or upload an official template before saving.'));
       return;
     }
-    if (preview.some((row) => !row.driverId)) {
-      setError(tx('اربط جميع المعرفات بالمندوبين قبل الحفظ.', 'Link all rider IDs to drivers before saving.'));
+    if (preview.some((row) => !row.driverId && !stoppedRiderIds.has(row.riderId))) {
+      setError(tx('اربط جميع المعرفات بالمندوبين أو حدّد المندوبين المتوقفين قبل الحفظ.', 'Link all rider IDs to drivers or mark them as stopped before saving.'));
       return;
     }
     if (preview.some((row) => !row.periodStart || !row.periodEnd || row.periodStart > row.periodEnd)) {
@@ -321,6 +323,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
         await createDocument(collection, {
           ...row,
           driverId: linkedDriverId || null,
+          matchStatus: stoppedRiderIds.has(row.riderId) ? 'stopped' : (linkedDriverId ? 'linked' : 'unmatched'),
           importId,
           createdById: currentUser?.id || 'system',
         } as object);
@@ -401,6 +404,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     }
     return [...union];
   }, [preview, previewUnmatched]);
+  const hasUnresolvedUnmatched = unmatched.some((riderId) => !stoppedRiderIds.has(riderId));
   const fuelSummary = useMemo(() => fuelRecordsForDriverPeriod(fuelRecords, driverFilter, periodStart, periodEnd),
     [fuelRecords, driverFilter, periodStart, periodEnd]);
 
@@ -550,16 +554,27 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
             {previewHeaders.length > 0 && <span>{previewHeaders.length} {tx('عموداً', 'columns')}</span>}
           </div>
           {unmatched.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-bold">{tx('معرّفات غير مرتبطة أو مكررة؛ اربطها بالمندوب قبل الحفظ.', 'Unlinked or ambiguous rider IDs; link them to a driver before saving.')}</p>
+            <p className="font-bold">{tx('معرّفات غير مرتبطة أو مكررة؛ اربطها بالمندوب أو حدّدها كمندوب متوقف.', 'Unlinked or ambiguous rider IDs; link them to a driver or mark them as stopped.')}</p>
             <div className="mt-2 space-y-2">
               {unmatched.map((riderId) => <div key={riderId} className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs">{riderId}</span>
+                {stoppedRiderIds.has(riderId) && <span className="rounded-full bg-rose-100 px-2 py-1 text-xs font-bold text-rose-800">
+                  {tx('محدد كمندوب متوقف', 'Marked as stopped')}
+                </span>}
                 <select value={linkSelections[riderId] || ''} onChange={(event) => setLinkSelections((current) => ({ ...current, [riderId]: event.target.value }))} className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs">
                   <option value="">{tx('اختر مندوباً', 'Select driver')}</option>
                   {drivers.map((driver) => <option value={driver.id} key={driver.id}>{driver.fullName}</option>)}
                 </select>
                 <button type="button" disabled={busy || !linkSelections[riderId]} onClick={() => { void linkRider(riderId); }} className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 disabled:opacity-50">
                   <Link2 className="h-3 w-3" />{tx('ربط', 'Link')}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setStoppedRiderIds((current) => {
+                  const next = new Set(current);
+                  if (next.has(riderId)) next.delete(riderId);
+                  else next.add(riderId);
+                  return next;
+                })} className="rounded-lg border border-rose-300 px-2 py-1 text-xs font-bold text-rose-700">
+                  {stoppedRiderIds.has(riderId) ? tx('إلغاء تحديد المتوقف', 'Unmark stopped') : tx('مندوب متوقف', 'Stopped driver')}
                 </button>
               </div>)}
             </div>
@@ -589,7 +604,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
           </div>
           {preview.length > 50 && <p className="text-xs text-slate-500">{tx('تُعرض أول 50 صفاً فقط.', 'Only the first 50 rows are shown.')}</p>}
           <div className="flex justify-end">
-            <button type="button" disabled={busy || !preview.length || !!previewErrors.length || !!unmatched.length} onClick={() => { void savePreview(); }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            <button type="button" disabled={busy || !preview.length || !!previewErrors.length || hasUnresolvedUnmatched} onClick={() => { void savePreview(); }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
               {busy ? tx('جارٍ الحفظ...', 'Saving...') : tx(`حفظ ${preview.length} صفاً`, `Save ${preview.length} rows`)}
             </button>
           </div>
