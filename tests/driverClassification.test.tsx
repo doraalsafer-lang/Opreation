@@ -42,3 +42,40 @@ test('driver management opens on the regular drivers tab and offers a freelancer
   assert.match(html, /role="tab" aria-selected="false"[^>]*>سائقو الفريلانسر/);
   assert.match(html, /جارٍ تحميل تصنيف السائقين/);
 });
+
+test('driver management exposes iqama selection and bulk renewal controls to supervisors', () => {
+  const values = new Map([
+    ['fleetops_session_token', 'session-token'],
+    ['fleetops_current_user', JSON.stringify({
+      id: 'supervisor-1',
+      iqamaNumber: '1000000001',
+      fullName: 'مشرف التشغيل',
+      email: 'supervisor@example.test',
+      role: 'supervisor',
+      jobTitle: 'مشرف',
+      phone: '0500000000',
+      status: 'active',
+    })],
+  ]);
+  const storage = {
+    get length() { return values.size; },
+    clear: () => values.clear(),
+    getItem: (key: string) => values.get(key) ?? null,
+    key: (index: number) => [...values.keys()][index] ?? null,
+    removeItem: (key: string) => { values.delete(key); },
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  } as Storage;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+
+  try {
+    const html = renderToStaticMarkup(
+      <LanguageProvider>
+        <AuthProvider><DriverList /></AuthProvider>
+      </LanguageProvider>
+    );
+    assert.match(html, /تحديد الكل/);
+    assert.match(html, /تجديد المحدد 3 أشهر/);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});

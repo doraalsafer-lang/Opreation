@@ -9,6 +9,8 @@ import {
   UserCheck,
   CalendarDays,
   FileWarning,
+  RefreshCw,
+  CheckSquare2,
 } from 'lucide-react';
 import { Table, Column } from '../../components/common/Table';
 import { StatCard } from '../../components/common/StatCard';
@@ -34,6 +36,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { getDaysUntil, getMissingDriverDocuments, isDriverDocumentComplianceRelevant } from '../../utils/driverCompliance';
 import { getFreelancerDriverIds } from '../../utils/driverClassification';
+import { renewIqamaExpiryDate } from '../../utils/iqamaRenewal';
 
 export const DriverList: React.FC = () => {
   const { currentUser, canAccess } = useAuth();
@@ -52,6 +55,10 @@ export const DriverList: React.FC = () => {
   const [driverToToggle, setDriverToToggle] = useState<Driver | null>(null);
   const [toggleLoading, setToggleLoading] = useState(false);
   const [driverActionError, setDriverActionError] = useState('');
+  const [selectedDriverIds, setSelectedDriverIds] = useState<Set<string>>(new Set());
+  const [renewalTargets, setRenewalTargets] = useState<Driver[]>([]);
+  const [renewalLoading, setRenewalLoading] = useState(false);
+  const [renewalSuccess, setRenewalSuccess] = useState('');
 
   useEffect(() => {
     const unsub = subscribeToCollection<Driver>('drivers', setDrivers);
@@ -168,10 +175,50 @@ export const DriverList: React.FC = () => {
     }
   };
 
+  const canRenewIqama = canAccess(['general_manager', 'operations_manager', 'supervisor']);
+
+  const handleRenewIqama = async () => {
+    if (!renewalTargets.length) return;
+    setRenewalLoading(true);
+    setDriverActionError('');
+    setRenewalSuccess('');
+    try {
+      const response = await apiFetch('/api/drivers/renew-iqama', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ driverIds: renewalTargets.map((driver) => driver.id) }),
+      });
+      const result = await response.json() as {
+        error?: string;
+        renewals?: Array<{ id: string; newExpiryDate: string }>;
+      };
+      if (!response.ok) throw new Error(result.error || 'تعذر تجديد الإقامات المحددة');
+
+      const renewedDates = new Map((result.renewals || []).map((item) => [item.id, item.newExpiryDate]));
+      setDrivers((items) => items.map((driver) => {
+        const iqamaExpiryDate = renewedDates.get(driver.id);
+        return iqamaExpiryDate ? { ...driver, iqamaExpiryDate } : driver;
+      }));
+      setSelectedDriverIds(new Set());
+      setRenewalTargets([]);
+      setRenewalSuccess(language === 'ar'
+        ? `تم تجديد إقامة ${renewedDates.size} سائق مدة 3 أشهر من تاريخ الانتهاء السابق.`
+        : `Renewed ${renewedDates.size} driver iqamas for 3 months from their previous expiry dates.`);
+    } catch (error) {
+      setRenewalTargets([]);
+      setDriverActionError(error instanceof Error ? error.message : 'تعذر تجديد الإقامات المحددة');
+    } finally {
+      setRenewalLoading(false);
+    }
+  };
+
   const freelancerIds = getFreelancerDriverIds(drivers, rentals || []);
   const regularDrivers = rentals === null ? [] : drivers.filter((driver) => !freelancerIds.has(driver.id));
   const freelancerDrivers = rentals === null ? [] : drivers.filter((driver) => freelancerIds.has(driver.id));
   const visibleDrivers = driverGroup === 'regular' ? regularDrivers : freelancerDrivers;
+  const selectableVisibleDrivers = visibleDrivers.filter((driver) => renewIqamaExpiryDate(driver.iqamaExpiryDate));
+  const allSelectableDriversSelected = selectableVisibleDrivers.length > 0 &&
+    selectableVisibleDrivers.every((driver) => selectedDriverIds.has(driver.id));
   const documentComplianceDrivers = visibleDrivers.filter(isDriverDocumentComplianceRelevant);
   const activeDrivers = visibleDrivers.filter((d) => d.status === 'active').length;
   const vacationDrivers = visibleDrivers.filter((d) => d.status === 'vacation').length;
@@ -202,6 +249,35 @@ export const DriverList: React.FC = () => {
   };
 
   const columns: Column<Driver>[] = [
+    ...(canRenewIqama ? [{
+      header: language === 'ar' ? 'تحديد' : 'Select',
+      exportable: false,
+      className: 'w-10',
+      render: (driver: Driver) => {
+        const selectable = Boolean(renewIqamaExpiryDate(driver.iqamaExpiryDate));
+        return (
+          <input
+            type="checkbox"
+            checked={selectedDriverIds.has(driver.id)}
+            disabled={!selectable}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => setSelectedDriverIds((current) => {
+              const next = new Set(current);
+              if (next.has(driver.id)) next.delete(driver.id);
+              else next.add(driver.id);
+              return next;
+            })}
+            aria-label={language === 'ar'
+              ? `تحديد ${driver.fullName} لتجديد الإقامة`
+              : `Select ${driver.fullName} for iqama renewal`}
+            title={selectable
+              ? (language === 'ar' ? 'تحديد للتجديد الجماعي' : 'Select for bulk renewal')
+              : (language === 'ar' ? 'أضف تاريخ انتهاء صحيح أولاً' : 'Add a valid expiry date first')}
+            className="h-4 w-4 rounded border-slate-300 text-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+          />
+        );
+      },
+    } satisfies Column<Driver>] : []),
     {
       header: language === 'ar' ? 'اسم الكابتن' : 'Driver Name',
       accessor: 'fullName',
@@ -364,6 +440,23 @@ export const DriverList: React.FC = () => {
               <UserCheck className="w-4 h-4" />
             </button>
           )}
+          {canRenewIqama && (
+            <button
+              type="button"
+              onClick={() => setRenewalTargets([drv])}
+              disabled={!renewIqamaExpiryDate(drv.iqamaExpiryDate)}
+              title={language === 'ar'
+                ? 'تجديد الإقامة 3 أشهر من تاريخ الانتهاء الحالي'
+                : 'Renew iqama for 3 months from current expiry'}
+              aria-label={language === 'ar'
+                ? `تجديد إقامة ${drv.fullName} 3 أشهر`
+                : `Renew ${drv.fullName} iqama for 3 months`}
+              className="px-1.5 py-1 text-emerald-700 hover:bg-emerald-50 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span className="text-[10px] font-bold">{language === 'ar' ? '3ش' : '3m'}</span>
+            </button>
+          )}
           {canAccess(['general_manager', 'operations_manager']) && (
             <button
               onClick={() => setDriverToDelete(drv)}
@@ -381,6 +474,7 @@ export const DriverList: React.FC = () => {
   return (
     <div className="space-y-6">
       {driverActionError && <div role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{driverActionError}</div>}
+      {renewalSuccess && <div role="status" className="rounded-xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-700">{renewalSuccess}</div>}
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -413,7 +507,10 @@ export const DriverList: React.FC = () => {
           type="button"
           role="tab"
           aria-selected={driverGroup === 'regular'}
-          onClick={() => setDriverGroup('regular')}
+          onClick={() => {
+            setDriverGroup('regular');
+            setSelectedDriverIds(new Set());
+          }}
           className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${driverGroup === 'regular' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}
         >
           {language === 'ar' ? 'السائقون' : 'Drivers'} ({regularDrivers.length})
@@ -422,7 +519,10 @@ export const DriverList: React.FC = () => {
           type="button"
           role="tab"
           aria-selected={driverGroup === 'freelancer'}
-          onClick={() => setDriverGroup('freelancer')}
+          onClick={() => {
+            setDriverGroup('freelancer');
+            setSelectedDriverIds(new Set());
+          }}
           className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${driverGroup === 'freelancer' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}
         >
           {language === 'ar' ? 'سائقو الفريلانسر' : 'Freelance drivers'} ({freelancerDrivers.length})
@@ -531,6 +631,34 @@ export const DriverList: React.FC = () => {
           { label: language === 'ar' ? 'إجازة (Vacation)' : 'Vacation', filterFn: (d) => d.status === 'vacation' },
           { label: language === 'ar' ? 'موقوف (Suspended)' : 'Suspended', filterFn: (d) => d.status === 'suspended' },
         ]}
+        actions={canRenewIqama ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDriverIds(allSelectableDriversSelected
+                  ? new Set()
+                  : new Set(selectableVisibleDrivers.map((driver) => driver.id)));
+              }}
+              disabled={selectableVisibleDrivers.length === 0}
+              className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-colors disabled:opacity-40 flex items-center gap-1.5"
+            >
+              <CheckSquare2 className="w-3.5 h-3.5" />
+              {allSelectableDriversSelected
+                ? (language === 'ar' ? 'إلغاء تحديد الكل' : 'Clear all')
+                : (language === 'ar' ? 'تحديد الكل' : 'Select all')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRenewalTargets(visibleDrivers.filter((driver) => selectedDriverIds.has(driver.id)))}
+              disabled={selectedDriverIds.size === 0}
+              className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-40 flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {language === 'ar' ? `تجديد المحدد 3 أشهر (${selectedDriverIds.size})` : `Renew selected 3 months (${selectedDriverIds.size})`}
+            </button>
+          </div>
+        ) : undefined}
         onRowClick={(item) => {
           setSelectedDriver(item);
           setIsDetailOpen(true);
@@ -539,6 +667,30 @@ export const DriverList: React.FC = () => {
       />
 
       {/* Modals */}
+      <ConfirmDialog
+        isOpen={renewalTargets.length > 0}
+        onClose={() => {
+          if (!renewalLoading) setRenewalTargets([]);
+        }}
+        onConfirm={() => { void handleRenewIqama(); }}
+        title={renewalTargets.length === 1
+          ? (language === 'ar' ? 'تجديد إقامة سائق 3 أشهر' : 'Renew Driver Iqama for 3 Months')
+          : (language === 'ar' ? 'تجديد إقامات السائقين 3 أشهر' : 'Renew Driver Iqamas for 3 Months')}
+        message={renewalTargets.length === 1
+          ? (language === 'ar'
+            ? `${renewalTargets[0].fullName}: من ${renewalTargets[0].iqamaExpiryDate} إلى ${renewIqamaExpiryDate(renewalTargets[0].iqamaExpiryDate) || ''}. سيتم اعتبار التاريخ الجديد نهاية 3 أشهر تقويمية من تاريخ الانتهاء الحالي.`
+            : `${renewalTargets[0].fullName}: ${renewalTargets[0].iqamaExpiryDate} to ${renewIqamaExpiryDate(renewalTargets[0].iqamaExpiryDate) || ''}. The new date is three calendar months after the current expiry date.`)
+          : (language === 'ar'
+            ? `سيتم تجديد إقامة ${renewalTargets.length} سائقين، بإضافة 3 أشهر تقويمية إلى تاريخ انتهاء كل إقامة. ${renewalTargets.slice(0, 3).map((driver) =>
+              `${driver.fullName}: ${renewIqamaExpiryDate(driver.iqamaExpiryDate) || ''}`).join(' • ')}${renewalTargets.length > 3 ? '…' : ''}`
+            : `Renew ${renewalTargets.length} driver iqamas by adding three calendar months to each current expiry date. ${renewalTargets.slice(0, 3).map((driver) =>
+              `${driver.fullName}: ${renewIqamaExpiryDate(driver.iqamaExpiryDate) || ''}`).join(' • ')}${renewalTargets.length > 3 ? '…' : ''}`)}
+        confirmLabel={language === 'ar'
+          ? (renewalTargets.length === 1 ? 'تجديد الإقامة' : `تجديد ${renewalTargets.length} إقامات`)
+          : (renewalTargets.length === 1 ? 'Renew Iqama' : `Renew ${renewalTargets.length} Iqamas`)}
+        variant="primary"
+        loading={renewalLoading}
+      />
       <ConfirmDialog
         isOpen={!!driverToToggle}
         onClose={() => setDriverToToggle(null)}

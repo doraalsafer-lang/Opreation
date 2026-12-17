@@ -24,6 +24,7 @@ import {
 import { ensureAccidentWorkflowSchema, postAccidentLiability, saveAccidentWorkflow } from '../_shared/accidentWorkflow';
 import { normalizeIdentityNumber } from '../../src/utils/identityNumber';
 import { rentalRentBalance, toHalalas } from '../../src/utils/freelancerAccounting';
+import { renewIqamaExpiryDate } from '../../src/utils/iqamaRenewal';
 
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -1655,6 +1656,122 @@ export async function onRequestPost(context: any): Promise<Response> {
       }
       await transitionFreelancerEntitlement(db, authUser, id, action as 'approve' | 'reopen' | 'cancel', body);
       return jsonResponse({ success: true, id });
+    }
+
+    if (subPath === 'drivers/renew-iqama') {
+      if (!['general_manager', 'operations_manager', 'supervisor'].includes(authUser.role)) {
+        return jsonResponse({ error: 'تجديد الإقامة يتطلب صلاحية الإدارة أو المشرف' }, 403);
+      }
+      const body = await readJsonBody(context.request);
+      if (!Array.isArray(body.driverIds)) {
+        return jsonResponse({ error: 'قائمة السائقين المطلوب تجديد إقاماتهم غير صالحة' }, 400);
+      }
+      const driverIds = [...new Set(body.driverIds.filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 200
+      ).map((id) => id.trim()))];
+      if (!driverIds.length) return jsonResponse({ error: 'اختر سائقاً واحداً على الأقل للتجديد' }, 400);
+      if (driverIds.length > 100) return jsonResponse({ error: 'يمكن تجديد 100 سائق كحد أقصى في العملية الواحدة' }, 400);
+
+      const db = context.env?.DB as D1Database | undefined;
+      if (!db) throw new Error('قاعدة البيانات غير متصلة');
+      await ensureRuntimeTables(db, 'drivers');
+      await ensureRuntimeTables(db, 'documents');
+      await ensureRuntimeTables(db, 'audit_logs');
+
+      const placeholders = driverIds.map(() => '?').join(', ');
+      const records = await db.prepare(
+        `SELECT id, fullName, iqamaExpiryDate FROM drivers WHERE id IN (${placeholders})`
+      ).bind(...driverIds).all<{ id: string; fullName?: string; iqamaExpiryDate?: string | null }>();
+      const driversById = new Map((records.results || []).map((driver) => [driver.id, driver]));
+      const missingDriver = driverIds.find((id) => !driversById.has(id));
+      if (missingDriver) return jsonResponse({ error: `السائق المحدد غير موجود: ${missingDriver}` }, 409);
+
+      const renewals = driverIds.map((id) => {
+        const driver = driversById.get(id)!;
+        const previousExpiryDate = String(driver.iqamaExpiryDate || '').slice(0, 10);
+        const newExpiryDate = renewIqamaExpiryDate(previousExpiryDate);
+        return {
+          id,
+          name: String(driver.fullName || id),
+          previousExpiryDate,
+          newExpiryDate,
+        };
+      });
+      const invalidRenewal = renewals.find((renewal) => !renewal.newExpiryDate);
+      if (invalidRenewal) {
+        return jsonResponse({
+          error: `تعذر تجديد إقامة ${invalidRenewal.name}: تاريخ الانتهاء الحالي غير مسجل أو غير صالح`,
+        }, 422);
+      }
+
+      const caseAssignments = renewals.map(() => 'WHEN ? THEN ?').join(' ');
+      const expectedConditions = renewals.map(() => '(id = ? AND iqamaExpiryDate = ?)').join(' OR ');
+      const expectedNewConditions = renewals.map(
+        () => '(id = ? AND iqamaExpiryDate = ?)'
+      ).join(' OR ');
+      const now = new Date().toISOString();
+      const updateStatement = db.prepare(
+        `UPDATE drivers
+         SET iqamaExpiryDate = CASE id ${caseAssignments} ELSE iqamaExpiryDate END,
+             updatedAt = ?
+         WHERE (SELECT COUNT(*) FROM drivers WHERE ${expectedConditions}) = ?
+           AND id IN (${placeholders})`
+      ).bind(
+        ...renewals.flatMap((renewal) => [renewal.id, renewal.newExpiryDate]),
+        now,
+        ...renewals.flatMap((renewal) => [renewal.id, renewal.previousExpiryDate]),
+        renewals.length,
+        ...driverIds,
+      );
+      const completedGuard = `(SELECT COUNT(*) FROM drivers WHERE ${expectedNewConditions}) = ?`;
+      const documentStatement = db.prepare(
+        `UPDATE documents
+         SET expiryDate = CASE ownerId ${caseAssignments} ELSE expiryDate END, updatedAt = ?
+         WHERE ownerType = 'driver'
+           AND (docType = 'iqama' OR documentType = 'iqama')
+           AND ownerId IN (${placeholders})
+           AND ${completedGuard}`
+      ).bind(
+        ...renewals.flatMap((renewal) => [renewal.id, renewal.newExpiryDate]),
+        now,
+        ...driverIds,
+        ...renewals.flatMap((renewal) => [renewal.id, renewal.newExpiryDate]),
+        renewals.length,
+      );
+      const auditId = crypto.randomUUID();
+      const details = JSON.stringify({
+        months: 3,
+        renewals: renewals.map(({ id, name, previousExpiryDate, newExpiryDate }) =>
+          ({ id, name, previousExpiryDate, newExpiryDate })),
+      });
+      const auditStatement = db.prepare(
+        `INSERT INTO audit_logs
+         (id, userId, userName, userRole, action, entityType, recordId, details, timestamp, createdAt, updatedAt)
+         SELECT ?, ?, ?, ?, 'RENEW_DRIVER_IQAMA', 'drivers', ?, ?, ?, ?, ?
+         WHERE ${completedGuard}`
+      ).bind(
+        auditId,
+        authUser.id,
+        authUser.fullName || authUser.id,
+        authUser.role,
+        driverIds.join(','),
+        details,
+        now,
+        now,
+        now,
+        ...renewals.flatMap((renewal) => [renewal.id, renewal.newExpiryDate]),
+        renewals.length,
+      );
+
+      const results = await db.batch([updateStatement, documentStatement, auditStatement]);
+      if ((results[0]?.meta?.changes || 0) !== renewals.length) {
+        return jsonResponse({ error: 'تغير تاريخ إقامة أحد السائقين أثناء التنفيذ؛ حدّث القائمة وأعد المحاولة' }, 409);
+      }
+      return jsonResponse({
+        success: true,
+        count: renewals.length,
+        renewals,
+      });
     }
 
     const driverStatusChange = subPath.match(/^drivers\/([^/]+)\/availability$/);

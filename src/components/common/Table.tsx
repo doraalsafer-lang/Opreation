@@ -27,6 +27,7 @@ export interface Column<T> {
   render?: (item: T) => React.ReactNode;
   sortable?: boolean;
   className?: string;
+  exportable?: boolean;
   exportValue?: (item: T, language?: PrintLanguage) => string | number;
 }
 
@@ -155,6 +156,7 @@ export function Table<T extends Record<string, any>>({
     return columns
       .filter(
         (col) =>
+          col.exportable !== false &&
           col.header !== 'الإجراءات' &&
           col.header !== 'Actions' &&
           col.header !== '#' &&
