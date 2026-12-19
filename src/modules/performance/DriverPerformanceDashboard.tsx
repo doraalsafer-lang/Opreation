@@ -72,12 +72,8 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(new Set());
   const [bulkDeleteTargets, setBulkDeleteTargets] = useState<DriverPerformanceRecord[] | null>(null);
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
-  const [cleanupMode, setCleanupMode] = useState<'month' | 'range' | 'all'>('month');
-  const [cleanupMonth, setCleanupMonth] = useState(() => {
-    const date = new Date();
-    date.setMonth(date.getMonth() - 12);
-    return date.toISOString().slice(0, 7);
-  });
+  const [cleanupMode, setCleanupMode] = useState<'month' | 'range' | 'all'>('all');
+  const [cleanupMonth, setCleanupMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [cleanupStart, setCleanupStart] = useState('');
   const [cleanupEnd, setCleanupEnd] = useState('');
   const [archiveDraft, setArchiveDraft] = useState<DriverPerformanceArchiveInput | null>(null);
@@ -227,13 +223,17 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
     const storedRecords = records.filter((record) => record.source !== '3pl');
     if (cleanupMode === 'all') return storedRecords;
     if (cleanupMode === 'month') {
-      return /^\d{4}-\d{2}$/.test(cleanupMonth)
-        ? storedRecords.filter((record) => record.periodEnd.slice(0, 7) === cleanupMonth)
-        : [];
+      if (!/^\d{4}-\d{2}$/.test(cleanupMonth)) return [];
+      const [year, month] = cleanupMonth.split('-').map(Number);
+      const monthEnd = new Date(year, month, 0).toISOString().slice(0, 10);
+      const monthStart = `${cleanupMonth}-01`;
+      return storedRecords.filter((record) => record.periodStart <= monthEnd && record.periodEnd >= monthStart);
     }
     if (!isPerformanceDate(cleanupStart) || !isPerformanceDate(cleanupEnd) || cleanupStart > cleanupEnd) return [];
-    return storedRecords.filter((record) => record.periodEnd >= cleanupStart && record.periodEnd <= cleanupEnd);
+    return storedRecords.filter((record) => record.periodStart <= cleanupEnd && record.periodEnd >= cleanupStart);
   }, [records, cleanupMode, cleanupMonth, cleanupStart, cleanupEnd]);
+  const oldCleanupManualCount = useMemo(() => oldCleanupRecords.filter((record) => record.source === 'manual').length, [oldCleanupRecords]);
+  const oldCleanupCsvCount = useMemo(() => oldCleanupRecords.filter((record) => record.source === 'csv').length, [oldCleanupRecords]);
 
   const openEntry = (record: DriverPerformanceRecord | null = null) => {
     setActionError('');
@@ -722,16 +722,19 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
               <input type="month" value={cleanupMonth} onChange={(event) => setCleanupMonth(event.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
             </label>}
-            {cleanupMode === 'range' && <><label className="text-xs font-bold text-slate-700">{tx('من تاريخ نهاية', 'From end date')}
+            {cleanupMode === 'range' && <><label className="text-xs font-bold text-slate-700">{tx('من تاريخ', 'From date')}
               <input type="date" value={cleanupStart} onChange={(event) => setCleanupStart(event.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-            </label><label className="text-xs font-bold text-slate-700">{tx('إلى تاريخ نهاية', 'To end date')}
+            </label><label className="text-xs font-bold text-slate-700">{tx('إلى تاريخ', 'To date')}
               <input type="date" value={cleanupEnd} onChange={(event) => setCleanupEnd(event.target.value)}
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
             </label></>}
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
             <p className="font-bold">{tx(`معاينة: ${oldCleanupRecords.length} سجل قابل للنقل`, `Preview: ${oldCleanupRecords.length} records can be moved`)}</p>
+            {!!oldCleanupRecords.length && <p className="mt-1 text-xs">{tx(`التقسيم: ${oldCleanupManualCount} يدوي، ${oldCleanupCsvCount} مستورد`, `Breakdown: ${oldCleanupManualCount} manual, ${oldCleanupCsvCount} imported`)}</p>}
+            {!oldCleanupRecords.length && <p className="mt-1 text-xs">{tx('لا توجد سجلات يدوية أو مستوردة داخل النطاق المحدد. سجلات 3PL تُحذف من تبويب 3PL عبر تحديد السجلات.',
+              'There are no manual or imported records in the selected scope. 3PL records are deleted from the 3PL tab by selecting rows.')}</p>}
             <p className="mt-1 text-xs">{tx('تشمل المعاينة السجلات اليدوية والمستوردة فقط، ولا تشمل سجلات 3PL المشتقة أو التقارير المؤرشفة الثابتة.',
               'Preview includes manual and imported records only. Derived 3PL records and fixed archived reports are excluded.')}</p>
           </div>
