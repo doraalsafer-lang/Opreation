@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Link2, Trash2, Upload } from 'lucide-react';
+import { Download, Link2, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { logAuditAction } from '../../services/auditService';
@@ -21,6 +21,7 @@ import {
   type ThreePlReportType,
   type ThreePlPeriodType,
 } from '../../utils/driverPerformance3plCsv';
+import { ThreePlUploadCard, type ThreePlPeriodPatch } from './ThreePlUploadCard';
 
 interface Props {
   periodStart?: string;
@@ -72,6 +73,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [fileName, setFileName] = useState('');
+  const [fileSize, setFileSize] = useState(0);
   const [preview, setPreview] = useState<PreviewRow[]>([]);
   const [previewHeaders, setPreviewHeaders] = useState<string[]>([]);
   const [previewErrors, setPreviewErrors] = useState<string[]>([]);
@@ -212,14 +214,40 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     }
   };
 
-  const loadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const resetUpload = () => {
+    readSequence.current++;
+    uploadedFile.current = null;
+    clearPreview();
+    setFileName('');
+    setFileSize(0);
+    setPeriodSource('');
+    setPeriodConfirmed(false);
+    setManualEdits(0);
+  };
+
+  const loadFile = async (file: File) => {
     uploadedFile.current = file;
     setFileName(file.name);
+    setFileSize(file.size);
     setPeriodSource('');
     await parseUpload(file, 'auto');
+  };
+
+  const changePeriod = (patch: ThreePlPeriodPatch) => {
+    if (patch.periodType) setPeriodType(patch.periodType);
+    if (patch.date !== undefined) {
+      setRecordDate(patch.date);
+      setRangeStart(patch.date);
+      setRangeEnd(patch.date);
+    }
+    if (patch.month) {
+      const lastDay = new Date(Number(patch.month.slice(0, 4)), Number(patch.month.slice(5, 7)), 0).getDate();
+      setRangeStart(`${patch.month}-01`);
+      setRangeEnd(`${patch.month}-${String(lastDay).padStart(2, '0')}`);
+    }
+    if (patch.start !== undefined) setRangeStart(patch.start);
+    if (patch.end !== undefined) setRangeEnd(patch.end);
+    setManualEdits((count) => count + 1);
   };
 
   useEffect(() => {
@@ -366,10 +394,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       const savedStart = preview.reduce((min, row) => (row.periodStart < min ? row.periodStart : min), preview[0].periodStart);
       const savedEnd = preview.reduce((max, row) => (row.periodEnd > max ? row.periodEnd : max), preview[0].periodEnd);
       setNotice(tx(`تم حفظ ${preview.length} سجلاً من تقرير 3PL وعرض فترتها في لوحة الأداء.`, `Saved ${preview.length} 3PL report rows and moved the dashboard to their period.`));
-      clearPreview();
-      setFileName('');
-      setPeriodSource('');
-      uploadedFile.current = null;
+      resetUpload();
       await refresh();
       window.dispatchEvent(new CustomEvent('performance-data-updated', { detail: { periodStart: savedStart, periodEnd: savedEnd } }));
     } catch (reason) {
@@ -436,6 +461,9 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     return [...union];
   }, [preview, previewUnmatched]);
   const hasUnresolvedUnmatched = unmatched.some((riderId) => !stoppedRiderIds.has(riderId));
+  const uploadStep: 1 | 2 | 3 | 4 = !preview.length ? 1
+    : periodSource === 'fallback' && !periodConfirmed ? 2
+      : hasUnresolvedUnmatched ? 3 : 4;
   const fuelSummary = useMemo(() => fuelRecordsForDriverPeriod(fuelRecords, driverFilter, periodStart, periodEnd),
     [fuelRecords, driverFilter, periodStart, periodEnd]);
 
@@ -470,7 +498,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200">
         {tabs.map((item) => <button type="button" key={item.id} onClick={() => {
-          if (item.id !== tab) { readSequence.current++; clearPreview(); setFileName(''); }
+          if (item.id !== tab) resetUpload();
           setTab(item.id);
         }}
           className={`border-b-2 px-3 py-2 text-sm font-bold ${tab === item.id ? 'border-emerald-700 text-emerald-700' : 'border-transparent text-slate-500'}`}>
@@ -534,68 +562,22 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       </div>}
 
       {!loading && tab !== 'overview' && <>
-        {canWrite && <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-4">
-          <label className="text-xs font-bold text-slate-600">{tx('نوع الفترة', 'Period type')}
-            <select value={periodType} onChange={(event) => { setPeriodType(event.target.value as ThreePlPeriodType); setManualEdits((count) => count + 1); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
-              <option value="daily">{tx('يومي', 'Daily')}</option>
-              <option value="weekly">{tx('أسبوعي', 'Weekly')}</option>
-              <option value="monthly">{tx('شهري', 'Monthly')}</option>
-              <option value="custom">{tx('فترة مخصصة', 'Custom range')}</option>
-            </select>
-          </label>
-          {periodType === 'daily' && <label className="text-xs font-bold text-slate-600">{tx('التاريخ', 'Date')}
-            <input type="date" value={recordDate} onChange={(event) => {
-              setRecordDate(event.target.value);
-              setRangeStart(event.target.value);
-              setRangeEnd(event.target.value);
-              setManualEdits((count) => count + 1);
-            }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-          </label>}
-          {periodType === 'monthly' && <label className="text-xs font-bold text-slate-600">{tx('الشهر', 'Month')}
-            <input type="month" value={rangeStart.slice(0, 7)} onChange={(event) => {
-              const month = event.target.value;
-              if (!month) return;
-              const year = Number(month.slice(0, 4));
-              const monthNumber = Number(month.slice(5, 7));
-              const lastDay = new Date(year, monthNumber, 0).getDate();
-              setRangeStart(`${month}-01`);
-              setRangeEnd(`${month}-${String(lastDay).padStart(2, '0')}`);
-              setManualEdits((count) => count + 1);
-            }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-          </label>}
-          {(periodType === 'weekly' || periodType === 'custom') && <>
-            <label className="text-xs font-bold text-slate-600">{tx('من', 'From')}
-              <input type="date" value={rangeStart} onChange={(event) => { setRangeStart(event.target.value); setManualEdits((count) => count + 1); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-            </label>
-            <label className="text-xs font-bold text-slate-600">{tx('إلى', 'To')}
-              <input type="date" value={rangeEnd} onChange={(event) => { setRangeEnd(event.target.value); setManualEdits((count) => count + 1); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-            </label>
-          </>}
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-3 py-3 text-sm font-bold text-slate-700 md:col-span-1">
-            <Upload className="h-5 w-5 text-emerald-700" />
-            {fileName || tx('رفع CSV ذكي / Smart upload', 'Smart CSV upload')}
-            <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(event) => { void loadFile(event); }} disabled={busy} />
-          </label>
-        </div>}
+        {canWrite && <ThreePlUploadCard busy={busy}
+          file={fileName ? { name: fileName, size: fileSize } : null}
+          onFile={(file) => { void loadFile(file); }} onClear={resetUpload}
+          period={{ type: periodType, date: recordDate, start: rangeStart, end: rangeEnd }} onPeriodChange={changePeriod}
+          periodSource={periodSource} periodConfirmed={periodConfirmed} onConfirmPeriod={() => setPeriodConfirmed(true)}
+          summary={preview.length ? {
+            rows: preview.length, unlinkedRows: preview.filter((row) => !row.driverId).length, unmatchedIds: unmatched.length,
+            encoding: previewEncoding, delimiter: previewDelimiter,
+          } : null}
+          step={uploadStep} />}
 
         {previewErrors.length > 0 && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
           {previewErrors.map((item, index) => <p key={index}>{item}</p>)}
         </div>}
-        {preview.length > 0 && periodSource && <div role="status" className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${periodSource === 'fallback' && !periodConfirmed ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
-          <span>
-            {periodSource === 'content' && tx('تم التعرف تلقائياً على فترة التقرير من محتوى الملف', 'Report period detected automatically from the file content')}
-            {periodSource === 'filename' && tx('تم التعرف تلقائياً على فترة التقرير من اسم الملف', 'Report period detected automatically from the file name')}
-            {periodSource === 'manual' && tx('فترة معدّلة يدوياً', 'Period edited manually')}
-            {periodSource === 'fallback' && tx('لم يُعثر على تاريخ في الملف أو اسمه؛ ستُسجّل البيانات على الفترة المحددة أعلاه. عدّلها أو اعتمدها قبل الحفظ', 'No date was found in the file or its name; data will be saved to the period selected above. Edit it or confirm it before saving')}
-            {': '}<span dir="ltr" className="font-mono font-bold">{rangeStart} — {rangeEnd}</span>
-          </span>
-          {periodSource === 'fallback' && !periodConfirmed && <button type="button" onClick={() => setPeriodConfirmed(true)} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white">{tx('اعتماد هذه الفترة', 'Confirm this period')}</button>}
-        </div>}
         {preview.length > 0 && <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-            <span>{tx('معاينة', 'Preview')}: {preview.length} • {previewEncoding} • {previewDelimiter === ';' ? 'semicolon' : 'comma'}</span>
-            {previewHeaders.length > 0 && <span>{previewHeaders.length} {tx('عموداً', 'columns')}</span>}
-          </div>
+          {previewHeaders.length > 0 && <p className="text-xs text-slate-500">{tx('معاينة أول 50 صفاً', 'Preview of the first 50 rows')} • {previewHeaders.length} {tx('عموداً', 'columns')}</p>}
           {unmatched.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             <p className="font-bold">{tx('معرّفات غير مرتبطة أو مكررة؛ اربطها بالمندوب أو حدّدها كمندوب متوقف.', 'Unlinked or ambiguous rider IDs; link them to a driver or mark them as stopped.')}</p>
             <div className="mt-2 space-y-2">
