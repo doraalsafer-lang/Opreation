@@ -51,6 +51,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [dataWarnings, setDataWarnings] = useState<string[]>([]);
+  const [unlinkedThreePl, setUnlinkedThreePl] = useState(0);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -97,6 +98,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
       setRecords(data.records);
       setConfig(data.config);
       setDataWarnings(data.warnings);
+      setUnlinkedThreePl(data.unlinkedThreePl);
       setLoadError('');
       return true;
     } catch (error) {
@@ -116,7 +118,16 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   }, [canRead, refresh]);
   useEffect(() => { setPrintLanguage(language); }, [language]);
   useEffect(() => {
-    const handleUpdate = () => { if (canRead) void refresh(); };
+    const handleUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ periodStart?: string; periodEnd?: string } | undefined>).detail;
+      if (detail?.periodStart && detail.periodEnd && isPerformanceDate(detail.periodStart) && isPerformanceDate(detail.periodEnd)) {
+        setPeriodStart(detail.periodStart);
+        setPeriodEnd(detail.periodEnd);
+        setFocusedDriverId('');
+        setSearch('');
+      }
+      if (canRead) void refresh();
+    };
     window.addEventListener('performance-data-updated', handleUpdate);
     return () => window.removeEventListener('performance-data-updated', handleUpdate);
   }, [canRead, refresh]);
@@ -214,6 +225,9 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
         !search.trim() || `${record.driverName} ${record.driverId}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
     .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || a.driverName.localeCompare(b.driverName));
   const allVisibleSelected = filtered.length > 0 && filtered.every((summary) => selectedIds.has(summary.driver.id));
+  const periodHasRecords = !report.error && scopedRecords.some((record) => periodsOverlap(record, { periodStart, periodEnd }));
+  const latestThreePl = useMemo(() => records.filter((record) => record.source === '3pl')
+    .reduce<DriverPerformanceRecord | null>((latest, record) => (!latest || record.periodEnd > latest.periodEnd ? record : latest), null), [records]);
   const visibleRecords = matchingRecords.slice(0, recordLimit);
   const selectableVisibleRecords = visibleRecords.filter((record) => record.source !== '3pl');
   const selectedRecords = matchingRecords.filter((record) => record.source !== '3pl' && selectedRecordIds.has(record.id));
@@ -562,6 +576,15 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
             <Archive className="h-4 w-4" />{tx('أرشفة تقرير المحددين', 'Archive selected report')} ({selected.length})
           </button>}
         </div>
+        {unlinkedThreePl > 0 && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <span>{tx(`${unlinkedThreePl} سجل من تقارير 3PL غير مرتبط بمندوب، لذلك لا تظهر بياناته في اللوحة. أضف Rider Id للمندوب أو اربطه عند رفع التقرير.`,
+            `${unlinkedThreePl} 3PL report rows are not linked to a driver, so they are missing from the dashboard. Add the driver's Rider Id or link it when uploading.`)}</span>
+          <button type="button" className={buttonClass} onClick={() => setViewMode('3pl')}>{tx('فتح تقارير 3PL', 'Open 3PL reports')}</button>
+        </div>}
+        {!report.error && !periodHasRecords && latestThreePl && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+          <span>{tx('لا توجد بيانات أداء في الفترة المختارة. آخر فترة متاحة من تقارير 3PL:', 'No performance data in the selected period. Latest available 3PL period:')} <span dir="ltr" className="font-mono font-bold">{latestThreePl.periodStart} — {latestThreePl.periodEnd}</span></span>
+          <button type="button" className={primaryButtonClass} onClick={() => { setPeriodStart(latestThreePl.periodStart); setPeriodEnd(latestThreePl.periodEnd); }}>{tx('عرض هذه الفترة', 'Show this period')}</button>
+        </div>}
         {report.error ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{report.error}</p> : <>
           {!config && report.summaries.some((summary) => summary.records.some((record) => record.source !== '3pl')) && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">
             {tx('لن يظهر التقييم أو ترتيب الأولوية حتى يحدد المدير الأوزان والمستهدفات.', 'Scores and priorities remain unavailable until a manager configures weights and targets.')}

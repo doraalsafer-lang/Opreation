@@ -13,6 +13,7 @@ export interface DriverPerformanceData {
   platforms: PerformancePlatform[];
   contracts: PerformanceContract[];
   warnings: string[];
+  unlinkedThreePl: number;
 }
 
 type ThreePlRow = RiderPerformance3plRecord | DeliveryQuality3plRecord | RiderDistance3plRecord;
@@ -199,6 +200,23 @@ export function mergeThreePlPerformanceRecords(
   return [...nonOverlappingManual, ...synthetic];
 }
 
+export function countUnlinkedThreePlRows(
+  drivers: PerformanceDriver[],
+  rows: Array<{ driverId?: string | null; riderId?: string; matchStatus?: string }>,
+): number {
+  const ids = new Set(drivers.map((driver) => driver.id));
+  const identifiers = new Map<string, number>();
+  for (const driver of drivers) {
+    for (const value of new Set([driver.id, driver.riderId, driver.rentedAccountCode, driver.iqamaNumber]
+      .map(normalizeThreePlIdentifier).filter(Boolean))) {
+      identifiers.set(value, (identifiers.get(value) || 0) + 1);
+    }
+  }
+  return rows.filter((row) => row.matchStatus !== 'stopped' &&
+    !(row.driverId && ids.has(row.driverId)) &&
+    identifiers.get(normalizeThreePlIdentifier(row.riderId)) !== 1).length;
+}
+
 export function validatePerformanceDrivers<T extends { id: string; fullName: string }>(drivers: T[]): T[] {
   if (drivers.some((driver) => !driver || typeof driver.id !== 'string' || !driver.id ||
       typeof driver.fullName !== 'string' || !driver.fullName.trim())) {
@@ -254,6 +272,7 @@ export async function fetchDriverPerformanceData(): Promise<DriverPerformanceDat
     platforms,
     contracts,
     warnings,
+    unlinkedThreePl: countUnlinkedThreePlRows(drivers, [...riderRows, ...qualityRows, ...distanceRows]),
   };
 }
 

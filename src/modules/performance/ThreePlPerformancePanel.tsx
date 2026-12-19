@@ -9,7 +9,7 @@ import { fuelRecordsForDriverPeriod } from '../fuel/fuelReport';
 import {
   THREE_PL_OFFICIAL_TEMPLATES,
   detectThreePlReportTypeFromInput,
-  inferThreePlPeriodFromContent,
+  inferThreePlPeriodFromInput,
   normalizeIdentifier,
   resolveThreePlDriver,
   parseRiderPerformanceCsv,
@@ -89,6 +89,10 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [linkSelections, setLinkSelections] = useState<Record<string, string>>({});
   const [stoppedRiderIds, setStoppedRiderIds] = useState<Set<string>>(new Set());
+  const [periodSource, setPeriodSource] = useState<'content' | 'filename' | 'manual' | 'fallback' | ''>('');
+  const [periodConfirmed, setPeriodConfirmed] = useState(false);
+  const [manualEdits, setManualEdits] = useState(0);
+  const uploadedFile = useRef<File | null>(null);
   const readSequence = useRef(0);
 
   const canRead = canAccess(['admin', 'executive', 'general_manager', 'operations_manager', 'supervisor', 'stakeholder']);
@@ -154,12 +158,8 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
     setStoppedRiderIds(new Set());
   };
 
-  const loadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const parseUpload = async (file: File, mode: 'auto' | 'manual') => {
     const sequence = ++readSequence.current;
-    setFileName(file.name);
     setError('');
     setNotice('');
     clearPreview();
@@ -172,17 +172,17 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       if (sequence !== readSequence.current) return;
       if (detected) setTab(detected);
       const effectiveTab = detected || (tab === 'overview' ? 'rider' : tab);
-      const effectivePeriodStart = periodType === 'daily' ? recordDate : rangeStart;
-      const effectivePeriodEnd = periodType === 'daily' ? recordDate : rangeEnd;
-      const uploadedText = await file.text();
-      const inferredPeriod = inferThreePlPeriodFromContent(uploadedText, file.name);
-      const periodOptions = effectiveTab === 'distance'
-        ? { periodType: undefined, periodStart: undefined, periodEnd: undefined }
-        : inferredPeriod
-          ? inferredPeriod
-          : effectiveTab === 'quality'
-            ? { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd }
-            : { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd };
+      const inferred = mode === 'auto' && effectiveTab !== 'distance' ? await inferThreePlPeriodFromInput(file) : null;
+      if (sequence !== readSequence.current) return;
+      const manualPeriod = {
+        periodType,
+        periodStart: periodType === 'daily' ? recordDate : rangeStart,
+        periodEnd: periodType === 'daily' ? recordDate : rangeEnd,
+        forcePeriod: mode === 'manual',
+      };
+      const periodOptions = effectiveTab === 'distance' ? {}
+        : inferred ? { periodType: inferred.periodType, periodStart: inferred.periodStart, periodEnd: inferred.periodEnd }
+          : manualPeriod;
       const result = effectiveTab === 'quality'
         ? await parseDeliveryQualityCsv(file, periodOptions, drivers)
         : effectiveTab === 'distance'
@@ -199,11 +199,32 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       if (result.periodStart) setRangeStart(result.periodStart);
       if (result.periodEnd) setRangeEnd(result.periodEnd);
       if (result.periodType === 'daily' && result.periodStart) setRecordDate(result.periodStart);
+      if (mode === 'manual' && effectiveTab !== 'distance') {
+        setPeriodSource('manual');
+        setPeriodConfirmed(true);
+      } else {
+        setPeriodSource(effectiveTab === 'distance' ? 'content' : inferred?.source || 'fallback');
+        setPeriodConfirmed(false);
+      }
     } catch (reason) {
       if (sequence !== readSequence.current) return;
       setPreviewErrors([reason instanceof Error ? reason.message : tx('تعذر قراءة الملف.', 'Could not read the file.')]);
     }
   };
+
+  const loadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    uploadedFile.current = file;
+    setFileName(file.name);
+    setPeriodSource('');
+    await parseUpload(file, 'auto');
+  };
+
+  useEffect(() => {
+    if (manualEdits && uploadedFile.current) void parseUpload(uploadedFile.current, 'manual');
+  }, [manualEdits]);
 
   const currentRecords = tab === 'rider' ? riderRecords : tab === 'quality' ? qualityRecords : tab === 'distance' ? distanceRecords : [];
   const filteredRecords = useMemo(() => {
@@ -342,11 +363,15 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
           : 'IMPORT_3PL_PERFORMANCE';
       await logAuditAction(currentUser, auditAction, collection, importId,
         `${tx('استيراد تقرير 3PL', 'Imported 3PL report')}: ${reportType}, ${preview.length} ${tx('صفاً', 'rows')}`);
-      setNotice(tx(`تم حفظ ${preview.length} سجلاً من تقرير 3PL.`, `Saved ${preview.length} 3PL report rows.`));
+      const savedStart = preview.reduce((min, row) => (row.periodStart < min ? row.periodStart : min), preview[0].periodStart);
+      const savedEnd = preview.reduce((max, row) => (row.periodEnd > max ? row.periodEnd : max), preview[0].periodEnd);
+      setNotice(tx(`تم حفظ ${preview.length} سجلاً من تقرير 3PL وعرض فترتها في لوحة الأداء.`, `Saved ${preview.length} 3PL report rows and moved the dashboard to their period.`));
       clearPreview();
       setFileName('');
+      setPeriodSource('');
+      uploadedFile.current = null;
       await refresh();
-      window.dispatchEvent(new Event('performance-data-updated'));
+      window.dispatchEvent(new CustomEvent('performance-data-updated', { detail: { periodStart: savedStart, periodEnd: savedEnd } }));
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : tx('تعذر حفظ بيانات 3PL.', 'Could not save 3PL data.');
       setError(saved ? `${message} ${tx(`حُفظ ${saved} صفاً قبل الخطأ؛ راجع السجلات قبل إعادة المحاولة.`, `${saved} rows were saved before the error; review them before retrying.`)}` : message);
@@ -511,7 +536,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       {!loading && tab !== 'overview' && <>
         {canWrite && <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-4">
           <label className="text-xs font-bold text-slate-600">{tx('نوع الفترة', 'Period type')}
-            <select value={periodType} onChange={(event) => setPeriodType(event.target.value as ThreePlPeriodType)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <select value={periodType} onChange={(event) => { setPeriodType(event.target.value as ThreePlPeriodType); setManualEdits((count) => count + 1); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
               <option value="daily">{tx('يومي', 'Daily')}</option>
               <option value="weekly">{tx('أسبوعي', 'Weekly')}</option>
               <option value="monthly">{tx('شهري', 'Monthly')}</option>
@@ -523,6 +548,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
               setRecordDate(event.target.value);
               setRangeStart(event.target.value);
               setRangeEnd(event.target.value);
+              setManualEdits((count) => count + 1);
             }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
           </label>}
           {periodType === 'monthly' && <label className="text-xs font-bold text-slate-600">{tx('الشهر', 'Month')}
@@ -534,14 +560,15 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
               const lastDay = new Date(year, monthNumber, 0).getDate();
               setRangeStart(`${month}-01`);
               setRangeEnd(`${month}-${String(lastDay).padStart(2, '0')}`);
+              setManualEdits((count) => count + 1);
             }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
           </label>}
           {(periodType === 'weekly' || periodType === 'custom') && <>
             <label className="text-xs font-bold text-slate-600">{tx('من', 'From')}
-              <input type="date" value={rangeStart} onChange={(event) => setRangeStart(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+              <input type="date" value={rangeStart} onChange={(event) => { setRangeStart(event.target.value); setManualEdits((count) => count + 1); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
             </label>
             <label className="text-xs font-bold text-slate-600">{tx('إلى', 'To')}
-              <input type="date" value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+              <input type="date" value={rangeEnd} onChange={(event) => { setRangeEnd(event.target.value); setManualEdits((count) => count + 1); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
             </label>
           </>}
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white px-3 py-3 text-sm font-bold text-slate-700 md:col-span-1">
@@ -553,6 +580,16 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
 
         {previewErrors.length > 0 && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
           {previewErrors.map((item, index) => <p key={index}>{item}</p>)}
+        </div>}
+        {preview.length > 0 && periodSource && <div role="status" className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${periodSource === 'fallback' && !periodConfirmed ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>
+          <span>
+            {periodSource === 'content' && tx('تم التعرف تلقائياً على فترة التقرير من محتوى الملف', 'Report period detected automatically from the file content')}
+            {periodSource === 'filename' && tx('تم التعرف تلقائياً على فترة التقرير من اسم الملف', 'Report period detected automatically from the file name')}
+            {periodSource === 'manual' && tx('فترة معدّلة يدوياً', 'Period edited manually')}
+            {periodSource === 'fallback' && tx('لم يُعثر على تاريخ في الملف أو اسمه؛ ستُسجّل البيانات على الفترة المحددة أعلاه. عدّلها أو اعتمدها قبل الحفظ', 'No date was found in the file or its name; data will be saved to the period selected above. Edit it or confirm it before saving')}
+            {': '}<span dir="ltr" className="font-mono font-bold">{rangeStart} — {rangeEnd}</span>
+          </span>
+          {periodSource === 'fallback' && !periodConfirmed && <button type="button" onClick={() => setPeriodConfirmed(true)} className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-bold text-white">{tx('اعتماد هذه الفترة', 'Confirm this period')}</button>}
         </div>}
         {preview.length > 0 && <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
@@ -610,7 +647,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
           </div>
           {preview.length > 50 && <p className="text-xs text-slate-500">{tx('تُعرض أول 50 صفاً فقط.', 'Only the first 50 rows are shown.')}</p>}
           <div className="flex justify-end">
-            <button type="button" disabled={busy || !preview.length || !!previewErrors.length || hasUnresolvedUnmatched} onClick={() => { void savePreview(); }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+            <button type="button" disabled={busy || !preview.length || !!previewErrors.length || hasUnresolvedUnmatched || (periodSource === 'fallback' && !periodConfirmed)} onClick={() => { void savePreview(); }} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
               {busy ? tx('جارٍ الحفظ...', 'Saving...') : tx(`حفظ ${preview.length} صفاً`, `Save ${preview.length} rows`)}
             </button>
           </div>

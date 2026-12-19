@@ -21,6 +21,7 @@ export interface ThreePlPeriodOptions {
   periodType?: ThreePlPeriodType;
   periodStart?: string;
   periodEnd?: string;
+  forcePeriod?: boolean;
 }
 
 export interface RiderPerformance3plRow {
@@ -247,42 +248,105 @@ export function normalizeDate(value: unknown): string {
   return '';
 }
 
-export function inferThreePlPeriodFromContent(text: string, fileName = ''): { periodType: ThreePlPeriodType; periodStart: string; periodEnd: string } | null {
-  const isoDates = [...new Set((`${text}\n${fileName}`).match(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/g) || [])]
-    .map(normalizeDate)
-    .filter(Boolean)
-    .sort();
-  if (isoDates.length) {
-    const start = isoDates[0];
-    const end = isoDates[isoDates.length - 1];
-    const sameMonth = start.slice(0, 7) === end.slice(0, 7);
-    const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
-    return {
-      periodType: start === end ? 'daily' : sameMonth && days >= 28 && days <= 31 ? 'monthly' : days <= 7 ? 'weekly' : 'custom',
-      periodStart: start,
-      periodEnd: end,
-    };
-  }
+export interface ThreePlDetectedPeriod {
+  periodType: ThreePlPeriodType;
+  periodStart: string;
+  periodEnd: string;
+  source: 'content' | 'filename';
+}
 
-  const combined = `${text}\n${fileName}`;
-  const monthMatch = combined.match(/(\d{4})[-/.](\d{1,2})(?![-/.]\d{1,2})/);
-  if (monthMatch) {
-    const month = `${monthMatch[1]}-${monthMatch[2].padStart(2, '0')}`;
-    if (/^\d{4}-\d{2}$/.test(month)) {
-      return { periodType: 'monthly', periodStart: `${month}-01`, periodEnd: monthEnd(month) };
-    }
-  }
+function isRealDate(value: string): boolean {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toISOString().slice(0, 10) === value;
+}
 
-  const monthNameMatches = combined.matchAll(/([A-Za-z\u0600-\u06ff]+)[,\s/-]+(20\d{2}|\d{2})/g);
-  for (const monthNameMatch of monthNameMatches) {
-    const monthNumber = normalizeMonthName(monthNameMatch[1]);
-    const year = monthNameMatch[2].length === 2 ? `20${monthNameMatch[2]}` : monthNameMatch[2];
-    if (monthNumber) {
-      const month = `${year}-${monthNumber}`;
-      return { periodType: 'monthly', periodStart: `${month}-01`, periodEnd: monthEnd(month) };
-    }
+function classifyPeriod(start: string, end: string): ThreePlPeriodType {
+  if (start === end) return 'daily';
+  if (start.slice(0, 7) === end.slice(0, 7) && start.endsWith('-01') && end === monthEnd(start.slice(0, 7))) return 'monthly';
+  const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
+  return days <= 7 ? 'weekly' : 'custom';
+}
+
+function monthPeriod(month: string, source: ThreePlDetectedPeriod['source']): ThreePlDetectedPeriod | null {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+  return { periodType: 'monthly', periodStart: `${month}-01`, periodEnd: monthEnd(month), source };
+}
+
+function rangePeriod(dates: string[], source: ThreePlDetectedPeriod['source']): ThreePlDetectedPeriod | null {
+  const valid = dates.filter(isRealDate).sort();
+  if (!valid.length) return null;
+  const periodStart = valid[0];
+  const periodEnd = valid[valid.length - 1];
+  return { periodType: classifyPeriod(periodStart, periodEnd), periodStart, periodEnd, source };
+}
+
+export function detectThreePlPeriodFromFileName(fileName: string): ThreePlDetectedPeriod | null {
+  const name = fileName.replace(/\.[A-Za-z0-9]+$/, '').replace(/[_\s]+/g, ' ');
+  const dates = [
+    ...[...name.matchAll(/(?<!\d)\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)/g)].map((match) => normalizeDate(match[0])),
+    ...[...name.matchAll(/(?<!\d)\d{1,2}[-/.]\d{1,2}[-/.]\d{4}(?!\d)/g)].map((match) => normalizeDate(match[0])),
+  ].filter(Boolean);
+  const fromDates = rangePeriod(dates, 'filename');
+  if (fromDates) return fromDates;
+
+  const yearMonth = name.match(/(?<!\d)(20\d{2})[-/.](\d{1,2})(?![\d-])/);
+  const monthYear = name.match(/(?<![\d-])(\d{1,2})[-/.](20\d{2})(?!\d)/);
+  const numericMonth = yearMonth
+    ? `${yearMonth[1]}-${yearMonth[2].padStart(2, '0')}`
+    : monthYear ? `${monthYear[2]}-${monthYear[1].padStart(2, '0')}` : '';
+  const fromNumeric = monthPeriod(numericMonth, 'filename');
+  if (fromNumeric) return fromNumeric;
+
+  for (const match of name.matchAll(/([A-Za-z\u0600-\u06ff]+)[\s,.\-]*(20\d{2}|\d{2})(?!\d)/g)) {
+    const month = normalizeMonthName(match[1]);
+    if (!month) continue;
+    const year = match[2].length === 2 ? `20${match[2]}` : match[2];
+    const found = monthPeriod(`${year}-${month}`, 'filename');
+    if (found) return found;
+  }
+  for (const match of name.matchAll(/(20\d{2})[\s,.\-]*([A-Za-z\u0600-\u06ff]+)/g)) {
+    const month = normalizeMonthName(match[2]);
+    const found = month ? monthPeriod(`${match[1]}-${month}`, 'filename') : null;
+    if (found) return found;
   }
   return null;
+}
+
+// Content wins over the filename; only date/month columns are read so unrelated numbers never count.
+export function inferThreePlPeriodFromContent(text: string, fileName = ''): ThreePlDetectedPeriod | null {
+  const { headers, records } = mapRows(text);
+  const dateHeaders = headers.filter((header) =>
+    /(^|\s)(date|month|period|from|to|start|end)(\s|$)|تاريخ|شهر|فترة/.test(normalizeHeader(header)));
+  const dates: string[] = [];
+  const months: string[] = [];
+  for (const record of records) {
+    for (const header of dateHeaders) {
+      const value = record[header];
+      if (!value) continue;
+      const date = normalizeDate(value);
+      if (date) dates.push(date);
+      else {
+        const month = normalizeMonth(value);
+        if (month) months.push(month);
+      }
+    }
+  }
+  const fromDates = rangePeriod([...new Set(dates)], 'content');
+  if (fromDates) return fromDates;
+  const sortedMonths = [...new Set(months)].filter((month) => monthPeriod(month, 'content')).sort();
+  if (sortedMonths.length) {
+    const first = monthPeriod(sortedMonths[0], 'content')!;
+    const last = monthPeriod(sortedMonths[sortedMonths.length - 1], 'content')!;
+    return { ...first, periodEnd: last.periodEnd, periodType: classifyPeriod(first.periodStart, last.periodEnd) };
+  }
+  return detectThreePlPeriodFromFileName(fileName);
+}
+
+export async function inferThreePlPeriodFromInput(input: File): Promise<ThreePlDetectedPeriod | null> {
+  const decoded = await decodeCsvInput(input);
+  return inferThreePlPeriodFromContent(decoded.text, input.name);
 }
 
 function monthEnd(month: string): string {
@@ -529,12 +593,15 @@ export async function parseDeliveryQualityCsv(
     const monthLabel = recordValue(record, headers, ['Month', 'month label']);
     const periodMonth = normalizeMonth(monthLabel);
     const periodType: ThreePlPeriodType = options?.periodType || (periodMonth ? 'monthly' : 'custom');
-    const periodStart = (!options?.periodType || options.periodType === 'monthly') && periodMonth
-      ? `${periodMonth}-01`
-      : normalizeDate(options?.periodStart) || (periodMonth ? `${periodMonth}-01` : '');
-    const periodEnd = (!options?.periodType || options.periodType === 'monthly') && periodMonth
-      ? monthEnd(periodMonth)
-      : normalizeDate(options?.periodEnd) || (periodMonth ? monthEnd(periodMonth) : '');
+    const forced = !!options?.forcePeriod && !!normalizeDate(options.periodStart) && !!normalizeDate(options.periodEnd);
+    const periodStart = forced ? normalizeDate(options?.periodStart)
+      : (!options?.periodType || options.periodType === 'monthly') && periodMonth
+        ? `${periodMonth}-01`
+        : normalizeDate(options?.periodStart) || (periodMonth ? `${periodMonth}-01` : '');
+    const periodEnd = forced ? normalizeDate(options?.periodEnd)
+      : (!options?.periodType || options.periodType === 'monthly') && periodMonth
+        ? monthEnd(periodMonth)
+        : normalizeDate(options?.periodEnd) || (periodMonth ? monthEnd(periodMonth) : '');
     const riderId = identityValue(record, headers, ['Rider Id', 'rider_id', 'rider']);
     const match = drivers ? matchRiderToDriver(riderId, drivers) : null;
     const rawSegment = recordValue(record, headers, ['Segment', 'classification', 'quality segment']).trim().toUpperCase();

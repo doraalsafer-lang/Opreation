@@ -3,8 +3,10 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import type { Driver } from '../src/types';
+import { countUnlinkedThreePlRows } from '../src/services/driverPerformanceService';
 import {
   detectThreePlReportType,
+  detectThreePlPeriodFromFileName,
   detectThreePlReportTypeFromHeaders,
   normalizeDate,
   normalizeMonth,
@@ -22,14 +24,49 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
 
 test('3PL period inference recognizes filenames and report date values', () => {
   assert.deepEqual(inferThreePlPeriodFromContent('Rider Id,Rider Name\nR-100,Ahmed', 'Rider_Performance_2026-11.csv'), {
-    periodType: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+    periodType: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30', source: 'filename',
   });
   assert.deepEqual(inferThreePlPeriodFromContent('Created Date,Rider Id,Payable KM\n2026-12-01,R-100,10\n2026-12-07,R-100,12'), {
-    periodType: 'weekly', periodStart: '2026-12-01', periodEnd: '2026-12-07',
+    periodType: 'weekly', periodStart: '2026-12-01', periodEnd: '2026-12-07', source: 'content',
   });
   assert.deepEqual(inferThreePlPeriodFromContent('Month,Rider Id\nNovember 2026,R-100'), {
-    periodType: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+    periodType: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30', source: 'content',
   });
+});
+
+test('3PL period inference reads filename ranges and month names but ignores unrelated numbers', () => {
+  assert.deepEqual(detectThreePlPeriodFromFileName('rider_report_2026-10-01_2026-10-31.csv'), {
+    periodType: 'monthly', periodStart: '2026-10-01', periodEnd: '2026-10-31', source: 'filename',
+  });
+  assert.deepEqual(detectThreePlPeriodFromFileName('Rider Performance 05-10-2026.csv'), {
+    periodType: 'daily', periodStart: '2026-10-05', periodEnd: '2026-10-05', source: 'filename',
+  });
+  assert.deepEqual(detectThreePlPeriodFromFileName('تقرير أداء أكتوبر 2026.csv'), {
+    periodType: 'monthly', periodStart: '2026-10-01', periodEnd: '2026-10-31', source: 'filename',
+  });
+  assert.equal(detectThreePlPeriodFromFileName('rider_performance_export.csv'), null);
+  const unrelated = 'Rider Id,Batch Number,Notes\nR-100,2026-13-45,see 2026-11-01 memo';
+  assert.equal(inferThreePlPeriodFromContent(unrelated, 'export.csv'), null);
+});
+
+test('manual period override beats the quality Month column and unlinked rows are counted', async () => {
+  const csv = 'Month,Rider Id,City Name,Verification Success Rate\nNovember-26,R-100,Riyadh,95\n';
+  const auto = await parseDeliveryQualityCsv(utf8(csv), { periodType: 'monthly', periodStart: '2026-10-01', periodEnd: '2026-10-31' });
+  assert.equal(auto.rows[0].periodStart, '2026-11-01');
+  const forced = await parseDeliveryQualityCsv(utf8(csv), {
+    periodType: 'monthly', periodStart: '2026-10-01', periodEnd: '2026-10-31', forcePeriod: true,
+  });
+  assert.equal(forced.rows[0].periodStart, '2026-10-01');
+  assert.equal(forced.rows[0].periodEnd, '2026-10-31');
+
+  const drivers = [
+    { id: 'd1', fullName: 'A', riderId: 'R-100' },
+    { id: 'd2', fullName: 'B', riderId: 'R-200' },
+  ];
+  assert.equal(countUnlinkedThreePlRows(drivers, [
+    { riderId: 'R-100' }, { riderId: 'r 200' }, { riderId: 'R-999' }, { riderId: 'R-998', matchStatus: 'stopped' },
+    { riderId: 'X', driverId: 'd2' },
+  ]), 1);
 });
 
 test('3PL CSV engine detects the three official formats and validates mismatches', async () => {
