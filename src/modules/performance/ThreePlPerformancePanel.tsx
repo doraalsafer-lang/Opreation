@@ -621,10 +621,28 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
             <input value={filterText} onChange={(event) => setFilterText(event.target.value)} placeholder={tx('المندوب أو Rider Id أو المدينة أو العقد', 'Driver, Rider Id, city or contract')}
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           </label>
-          {canDelete && <button type="button" disabled={!selectedIds.size || busy} onClick={() => { void deleteSelected(); }}
-            className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
-            <Trash2 className="h-4 w-4" />{tx('حذف المحدد', 'Delete selected')} ({selectedIds.size})
-          </button>}
+          {canDelete && <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={!filteredRecords.length || busy} onClick={() => {
+              const visibleIds = filteredRecords.slice(0, 100).map((record) => record.id);
+              const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+              setSelectedIds((current) => {
+                const next = new Set(current);
+                visibleIds.forEach((id) => {
+                  if (allVisibleSelected) next.delete(id);
+                  else next.add(id);
+                });
+                return next;
+              });
+            }} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50">
+              {filteredRecords.slice(0, 100).length > 0 && filteredRecords.slice(0, 100).every((record) => selectedIds.has(record.id))
+                ? tx('إلغاء تحديد الكل', 'Deselect all')
+                : tx('تحديد الكل', 'Select all')}
+            </button>
+            <button type="button" disabled={!selectedIds.size || busy} onClick={() => { void deleteSelected(); }}
+              className="inline-flex items-center gap-2 rounded-xl bg-rose-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+              <Trash2 className="h-4 w-4" />{tx('حذف المحدد', 'Delete selected')} ({selectedIds.size})
+            </button>
+          </div>}
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-slate-200">
