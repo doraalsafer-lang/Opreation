@@ -8,6 +8,7 @@ import {
   detectThreePlReportTypeFromHeaders,
   normalizeDate,
   normalizeMonth,
+  inferThreePlPeriodFromContent,
   parseDecimal,
   parseDeliveryQualityCsv,
   parseRiderPerformanceCsv,
@@ -18,6 +19,18 @@ import {
 } from '../src/utils/driverPerformance3plCsv';
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
+
+test('3PL period inference recognizes filenames and report date values', () => {
+  assert.deepEqual(inferThreePlPeriodFromContent('Rider Id,Rider Name\nR-100,Ahmed', 'Rider_Performance_2026-11.csv'), {
+    periodType: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+  });
+  assert.deepEqual(inferThreePlPeriodFromContent('Created Date,Rider Id,Payable KM\n2026-12-01,R-100,10\n2026-12-07,R-100,12'), {
+    periodType: 'weekly', periodStart: '2026-12-01', periodEnd: '2026-12-07',
+  });
+  assert.deepEqual(inferThreePlPeriodFromContent('Month,Rider Id\nNovember 2026,R-100'), {
+    periodType: 'monthly', periodStart: '2026-11-01', periodEnd: '2026-11-30',
+  });
+});
 
 test('3PL CSV engine detects the three official formats and validates mismatches', async () => {
   const rider = `${THREE_PL_OFFICIAL_TEMPLATES.rider}R-100,Ahmed,RIYADH,Jahez,Van,B1,Compliant,,6,24,288,280,11٫7,96,8,2,92٫5,88,1,1,120,118,110,8,2,1,3,0,0,95\n`;

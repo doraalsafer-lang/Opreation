@@ -72,11 +72,14 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(new Set());
   const [bulkDeleteTargets, setBulkDeleteTargets] = useState<DriverPerformanceRecord[] | null>(null);
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
-  const [oldCleanupCutoff, setOldCleanupCutoff] = useState(() => {
+  const [cleanupMode, setCleanupMode] = useState<'month' | 'range' | 'all'>('month');
+  const [cleanupMonth, setCleanupMonth] = useState(() => {
     const date = new Date();
     date.setMonth(date.getMonth() - 12);
-    return date.toISOString().slice(0, 10);
+    return date.toISOString().slice(0, 7);
   });
+  const [cleanupStart, setCleanupStart] = useState('');
+  const [cleanupEnd, setCleanupEnd] = useState('');
   const [archiveDraft, setArchiveDraft] = useState<DriverPerformanceArchiveInput | null>(null);
   const [archiveError, setArchiveError] = useState('');
   const [recordLimit, setRecordLimit] = useState(25);
@@ -220,9 +223,17 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const selectedRecords = matchingRecords.filter((record) => record.source !== '3pl' && selectedRecordIds.has(record.id));
   const allVisibleRecordsSelected = selectableVisibleRecords.length > 0 &&
     selectableVisibleRecords.every((record) => selectedRecordIds.has(record.id));
-  const oldCleanupRecords = useMemo(() => isPerformanceDate(oldCleanupCutoff)
-    ? records.filter((record) => record.source !== '3pl' && record.periodEnd <= oldCleanupCutoff)
-    : [], [records, oldCleanupCutoff]);
+  const oldCleanupRecords = useMemo(() => {
+    const storedRecords = records.filter((record) => record.source !== '3pl');
+    if (cleanupMode === 'all') return storedRecords;
+    if (cleanupMode === 'month') {
+      return /^\d{4}-\d{2}$/.test(cleanupMonth)
+        ? storedRecords.filter((record) => record.periodEnd.slice(0, 7) === cleanupMonth)
+        : [];
+    }
+    if (!isPerformanceDate(cleanupStart) || !isPerformanceDate(cleanupEnd) || cleanupStart > cleanupEnd) return [];
+    return storedRecords.filter((record) => record.periodEnd >= cleanupStart && record.periodEnd <= cleanupEnd);
+  }, [records, cleanupMode, cleanupMonth, cleanupStart, cleanupEnd]);
 
   const openEntry = (record: DriverPerformanceRecord | null = null) => {
     setActionError('');
@@ -468,7 +479,7 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           </button>
           {canDelete && <button type="button" className="inline-flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
             disabled={!ready || busy} onClick={() => { setActionError(''); setOldCleanupOpen(true); }}>
-            <Trash2 className="h-4 w-4" />{tx('تنظيف السجلات القديمة', 'Clean old records')}
+            <Trash2 className="h-4 w-4" />{tx('إدارة حذف السجلات', 'Manage record deletion')}
           </button>}
           {viewMode === 'manual' && <button type="button" className={buttonClass} disabled={!ready || busy} onClick={() => { setActionError(''); setConfigOpen(true); }}>
             <Settings2 className="h-4 w-4" />{canConfigure ? tx('معايير التقييم', 'Scoring settings') : tx('عرض معايير التقييم', 'View scoring settings')}
@@ -692,22 +703,37 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
         </form>}
       </Modal>
       <Modal isOpen={oldCleanupOpen} onClose={() => { if (!busy) setOldCleanupOpen(false); }}
-        title={tx('تنظيف سجلات الأداء القديمة', 'Clean old performance records')} maxWidth="md">
+        title={tx('إدارة حذف سجلات الأداء', 'Manage performance record deletion')} maxWidth="lg">
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
-            {tx('اختر تاريخ نهاية الحذف: ستنتقل جميع سجلات الأداء اليدوية أو المستوردة التي انتهت في هذا التاريخ أو قبله إلى سلة المحذوفات.',
-              'Choose the cleanup cutoff date: every manual or imported performance record ending on or before this date will move to the recycle bin.')}
+            {tx('حدّد نطاقًا دقيقًا للمعاينة والحذف، ثم راجع العدد قبل نقل السجلات إلى سلة المحذوفات.',
+              'Select a precise scope for preview and deletion, then review the count before moving records to the recycle bin.')}
           </p>
-          <div>
-            <label htmlFor="performance-old-cutoff" className="mb-1 block text-xs font-bold text-slate-700">{tx('سجلات تنتهي قبل أو في', 'Records ending on or before')}</label>
-            <input id="performance-old-cutoff" type="date" value={oldCleanupCutoff}
-              onChange={(event) => setOldCleanupCutoff(event.target.value)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
+            <label className="text-xs font-bold text-slate-700">{tx('طريقة النطاق', 'Scope')}
+              <select value={cleanupMode} onChange={(event) => setCleanupMode(event.target.value as 'month' | 'range' | 'all')}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                <option value="month">{tx('شهر محدد', 'Specific month')}</option>
+                <option value="range">{tx('فترة مخصصة', 'Custom range')}</option>
+                <option value="all">{tx('كل السجلات المحفوظة', 'All saved records')}</option>
+              </select>
+            </label>
+            {cleanupMode === 'month' && <label className="text-xs font-bold text-slate-700">{tx('الشهر', 'Month')}
+              <input type="month" value={cleanupMonth} onChange={(event) => setCleanupMonth(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+            </label>}
+            {cleanupMode === 'range' && <><label className="text-xs font-bold text-slate-700">{tx('من تاريخ نهاية', 'From end date')}
+              <input type="date" value={cleanupStart} onChange={(event) => setCleanupStart(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+            </label><label className="text-xs font-bold text-slate-700">{tx('إلى تاريخ نهاية', 'To end date')}
+              <input type="date" value={cleanupEnd} onChange={(event) => setCleanupEnd(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+            </label></>}
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
             <p className="font-bold">{tx(`معاينة: ${oldCleanupRecords.length} سجل قابل للنقل`, `Preview: ${oldCleanupRecords.length} records can be moved`)}</p>
-            <p className="mt-1 text-xs">{tx('لا يشمل التنظيف سجلات 3PL المشتقة أو التقارير المؤرشفة الثابتة. يمكن استعادة السجلات المنقولّة من سلة المحذوفات حسب صلاحيات النظام.',
-              'Cleanup excludes derived 3PL records and fixed archived reports. Moved records can be restored from the recycle bin according to system permissions.')}</p>
+            <p className="mt-1 text-xs">{tx('تشمل المعاينة السجلات اليدوية والمستوردة فقط، ولا تشمل سجلات 3PL المشتقة أو التقارير المؤرشفة الثابتة.',
+              'Preview includes manual and imported records only. Derived 3PL records and fixed archived reports are excluded.')}</p>
           </div>
           {actionError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{actionError}</p>}
           <div className="flex justify-end gap-2">

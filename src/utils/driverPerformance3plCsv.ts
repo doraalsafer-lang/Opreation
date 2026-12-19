@@ -247,6 +247,44 @@ export function normalizeDate(value: unknown): string {
   return '';
 }
 
+export function inferThreePlPeriodFromContent(text: string, fileName = ''): { periodType: ThreePlPeriodType; periodStart: string; periodEnd: string } | null {
+  const isoDates = [...new Set((`${text}\n${fileName}`).match(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/g) || [])]
+    .map(normalizeDate)
+    .filter(Boolean)
+    .sort();
+  if (isoDates.length) {
+    const start = isoDates[0];
+    const end = isoDates[isoDates.length - 1];
+    const sameMonth = start.slice(0, 7) === end.slice(0, 7);
+    const days = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1;
+    return {
+      periodType: start === end ? 'daily' : sameMonth && days >= 28 && days <= 31 ? 'monthly' : days <= 7 ? 'weekly' : 'custom',
+      periodStart: start,
+      periodEnd: end,
+    };
+  }
+
+  const combined = `${text}\n${fileName}`;
+  const monthMatch = combined.match(/(\d{4})[-/.](\d{1,2})(?![-/.]\d{1,2})/);
+  if (monthMatch) {
+    const month = `${monthMatch[1]}-${monthMatch[2].padStart(2, '0')}`;
+    if (/^\d{4}-\d{2}$/.test(month)) {
+      return { periodType: 'monthly', periodStart: `${month}-01`, periodEnd: monthEnd(month) };
+    }
+  }
+
+  const monthNameMatches = combined.matchAll(/([A-Za-z\u0600-\u06ff]+)[,\s/-]+(20\d{2}|\d{2})/g);
+  for (const monthNameMatch of monthNameMatches) {
+    const monthNumber = normalizeMonthName(monthNameMatch[1]);
+    const year = monthNameMatch[2].length === 2 ? `20${monthNameMatch[2]}` : monthNameMatch[2];
+    if (monthNumber) {
+      const month = `${year}-${monthNumber}`;
+      return { periodType: 'monthly', periodStart: `${month}-01`, periodEnd: monthEnd(month) };
+    }
+  }
+  return null;
+}
+
 function monthEnd(month: string): string {
   if (!/^\d{4}-\d{2}$/.test(month)) return '';
   const year = Number(month.slice(0, 4));

@@ -9,6 +9,7 @@ import { fuelRecordsForDriverPeriod } from '../fuel/fuelReport';
 import {
   THREE_PL_OFFICIAL_TEMPLATES,
   detectThreePlReportTypeFromInput,
+  inferThreePlPeriodFromContent,
   normalizeIdentifier,
   resolveThreePlDriver,
   parseRiderPerformanceCsv,
@@ -173,11 +174,15 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       const effectiveTab = detected || (tab === 'overview' ? 'rider' : tab);
       const effectivePeriodStart = periodType === 'daily' ? recordDate : rangeStart;
       const effectivePeriodEnd = periodType === 'daily' ? recordDate : rangeEnd;
+      const uploadedText = await file.text();
+      const inferredPeriod = inferThreePlPeriodFromContent(uploadedText, file.name);
       const periodOptions = effectiveTab === 'distance'
         ? { periodType: undefined, periodStart: undefined, periodEnd: undefined }
-        : effectiveTab === 'quality'
-          ? { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd }
-          : { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd };
+        : inferredPeriod
+          ? inferredPeriod
+          : effectiveTab === 'quality'
+            ? { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd }
+            : { periodType, periodStart: effectivePeriodStart, periodEnd: effectivePeriodEnd };
       const result = effectiveTab === 'quality'
         ? await parseDeliveryQualityCsv(file, periodOptions, drivers)
         : effectiveTab === 'distance'
@@ -193,6 +198,7 @@ export const ThreePlPerformancePanel: React.FC<Props> = ({ periodStart = '', per
       if (result.periodType) setPeriodType(result.periodType);
       if (result.periodStart) setRangeStart(result.periodStart);
       if (result.periodEnd) setRangeEnd(result.periodEnd);
+      if (result.periodType === 'daily' && result.periodStart) setRecordDate(result.periodStart);
     } catch (reason) {
       if (sequence !== readSequence.current) return;
       setPreviewErrors([reason instanceof Error ? reason.message : tx('تعذر قراءة الملف.', 'Could not read the file.')]);
