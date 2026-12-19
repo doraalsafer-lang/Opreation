@@ -71,6 +71,12 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const [deleteTarget, setDeleteTarget] = useState<DriverPerformanceRecord | null>(null);
   const [selectedRecordIds, setSelectedRecordIds] = useState<Set<string>>(new Set());
   const [bulkDeleteTargets, setBulkDeleteTargets] = useState<DriverPerformanceRecord[] | null>(null);
+  const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
+  const [oldCleanupCutoff, setOldCleanupCutoff] = useState(() => {
+    const date = new Date();
+    date.setMonth(date.getMonth() - 12);
+    return date.toISOString().slice(0, 10);
+  });
   const [archiveDraft, setArchiveDraft] = useState<DriverPerformanceArchiveInput | null>(null);
   const [archiveError, setArchiveError] = useState('');
   const [recordLimit, setRecordLimit] = useState(25);
@@ -214,6 +220,9 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
   const selectedRecords = matchingRecords.filter((record) => record.source !== '3pl' && selectedRecordIds.has(record.id));
   const allVisibleRecordsSelected = selectableVisibleRecords.length > 0 &&
     selectableVisibleRecords.every((record) => selectedRecordIds.has(record.id));
+  const oldCleanupRecords = useMemo(() => isPerformanceDate(oldCleanupCutoff)
+    ? records.filter((record) => record.source !== '3pl' && record.periodEnd <= oldCleanupCutoff)
+    : [], [records, oldCleanupCutoff]);
 
   const openEntry = (record: DriverPerformanceRecord | null = null) => {
     setActionError('');
@@ -283,6 +292,29 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
       await refresh();
     } catch (error) {
       setDeleteTarget(null);
+      await recordFailure(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteOldCleanupRecords = async () => {
+    if (!oldCleanupRecords.length || !ready || busy) return;
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const result = await deletePerformanceRecords(oldCleanupRecords);
+      setOldCleanupOpen(false);
+      if (result.deletedIds.length) {
+        setNotice(tx(`تم نقل ${result.deletedIds.length} سجل قديم إلى سلة المحذوفات.`, `Moved ${result.deletedIds.length} old records to the recycle bin.`));
+      }
+      if (result.failures.length) {
+        setActionError(tx(`تعذر تأكيد نقل ${result.failures.length} سجل قديم. راجع البيانات بعد التحديث.`,
+          `Could not confirm moving ${result.failures.length} old records. Review the refreshed data.`));
+      }
+      await refresh();
+    } catch (error) {
+      setOldCleanupOpen(false);
       await recordFailure(error);
     } finally {
       setBusy(false);
@@ -434,6 +466,10 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
           <button type="button" className={buttonClass} onClick={() => { setLoading(true); void refresh(); }} disabled={busy}>
             <RefreshCw className="h-4 w-4" />{tx('تحديث', 'Refresh')}
           </button>
+          {canDelete && <button type="button" className="inline-flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+            disabled={!ready || busy} onClick={() => { setActionError(''); setOldCleanupOpen(true); }}>
+            <Trash2 className="h-4 w-4" />{tx('تنظيف السجلات القديمة', 'Clean old records')}
+          </button>}
           {viewMode === 'manual' && <button type="button" className={buttonClass} disabled={!ready || busy} onClick={() => { setActionError(''); setConfigOpen(true); }}>
             <Settings2 className="h-4 w-4" />{canConfigure ? tx('معايير التقييم', 'Scoring settings') : tx('عرض معايير التقييم', 'View scoring settings')}
           </button>}
@@ -654,6 +690,34 @@ export const DriverPerformanceDashboard: React.FC<{ initialFocus?: PerformanceDa
             <button type="submit" className={primaryButtonClass} disabled={busy}>{busy ? tx('جارٍ الحفظ...', 'Saving...') : tx('حفظ في الأرشيف', 'Save to archive')}</button>
           </div>
         </form>}
+      </Modal>
+      <Modal isOpen={oldCleanupOpen} onClose={() => { if (!busy) setOldCleanupOpen(false); }}
+        title={tx('تنظيف سجلات الأداء القديمة', 'Clean old performance records')} maxWidth="md">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            {tx('اختر تاريخ نهاية الحذف: ستنتقل جميع سجلات الأداء اليدوية أو المستوردة التي انتهت في هذا التاريخ أو قبله إلى سلة المحذوفات.',
+              'Choose the cleanup cutoff date: every manual or imported performance record ending on or before this date will move to the recycle bin.')}
+          </p>
+          <div>
+            <label htmlFor="performance-old-cutoff" className="mb-1 block text-xs font-bold text-slate-700">{tx('سجلات تنتهي قبل أو في', 'Records ending on or before')}</label>
+            <input id="performance-old-cutoff" type="date" value={oldCleanupCutoff}
+              onChange={(event) => setOldCleanupCutoff(event.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+            <p className="font-bold">{tx(`معاينة: ${oldCleanupRecords.length} سجل قابل للنقل`, `Preview: ${oldCleanupRecords.length} records can be moved`)}</p>
+            <p className="mt-1 text-xs">{tx('لا يشمل التنظيف سجلات 3PL المشتقة أو التقارير المؤرشفة الثابتة. يمكن استعادة السجلات المنقولّة من سلة المحذوفات حسب صلاحيات النظام.',
+              'Cleanup excludes derived 3PL records and fixed archived reports. Moved records can be restored from the recycle bin according to system permissions.')}</p>
+          </div>
+          {actionError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-bold text-rose-800">{actionError}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" className={buttonClass} disabled={busy} onClick={() => setOldCleanupOpen(false)}>{tx('إلغاء', 'Cancel')}</button>
+            <button type="button" className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-700 px-3 py-2 text-xs font-bold text-white hover:bg-rose-800 disabled:opacity-50"
+              disabled={!ready || busy || !oldCleanupRecords.length} onClick={() => { void deleteOldCleanupRecords(); }}>
+              <Trash2 className="h-4 w-4" />{busy ? tx('جارٍ النقل...', 'Moving...') : tx(`نقل ${oldCleanupRecords.length} سجل للمحذوفات`, `Move ${oldCleanupRecords.length} records to trash`)}
+            </button>
+          </div>
+        </div>
       </Modal>
       <ConfirmDialog isOpen={!!deleteTarget} loading={busy} onClose={() => { if (!busy) setDeleteTarget(null); }}
         onConfirm={() => { void deleteRecord(); }} title={tx('حذف سجل الأداء', 'Delete performance record')}
